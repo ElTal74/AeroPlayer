@@ -27,6 +27,7 @@ PAGES = [
     ("player", "Reproductor", "player"),
     ("viewer", "Visor", "viewer"),
     ("converter", "Conversor", "convert"),
+    ("downloads", "Descargar de internet", "download"),
     ("playlists", "Listas", "playlists"),
     ("settings", "Ajustes", "settings"),
 ]
@@ -353,6 +354,12 @@ class MainWindow(GlassWindow):
 
             w = ConverterPage(self.converter, s)
             w.message.connect(self.notify)
+        elif key == "downloads":
+            from aero.ui.pages.downloads_page import DownloadsPage
+
+            w = DownloadsPage(s)
+            w.message.connect(self.notify)
+            w.open_file.connect(lambda p: self.open_paths([p]))
         elif key == "playlists":
             from aero.ui.pages.playlists_page import PlaylistsPage
 
@@ -846,6 +853,8 @@ class MainWindow(GlassWindow):
         self.engine.dispose()            # salidas desconectadas antes de destruir la ventana (Linux y macOS)
         if self._converter is not None:
             self._converter.cancel_all()
+        if "downloads" in self.pages:
+            self.pages["downloads"].shutdown()
         if "library" in self.pages:
             self.pages["library"].stop_scan()
         paint = self.pages.get("paint")

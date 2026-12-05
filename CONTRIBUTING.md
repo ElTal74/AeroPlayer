@@ -24,7 +24,8 @@
 * No importar NumPy antes de `aero/__init__.py` (limita OpenBLAS a 1 hilo; si no, +480 MB).
 * Widgets que pintan todo su área (vídeo, visualizador) → `mark_opaque()`; si no, el cristal se repinta en
   cada fotograma.
-* Nunca llamar a `QProcess.deleteLater()` dentro de su señal `finished` (doble liberación con PySide).
+* Nunca llamar a `QProcess.deleteLater()` (ni en su señal `finished` ni después): con PySide acaba en una
+  llamada a función virtual pura. Soltarlo con `setParent(None)` fuera de la señal y que Python lo libere.
 * Las tareas en hilos no deben capturar objetos Qt (`self`) en sus cierres.
 * El vídeo usa una superficie nativa: los controles sobre vídeo van en la capa `MediaWindow.overlay`.
 * El fondo de ventana nunca debe pintarse con alfa 0: los clics atravesarían la ventana.

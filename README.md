@@ -25,6 +25,11 @@ código: https://github.com/ElTal74/AeroPlayer
   se montan con Windows si lo pides (`docs/DISCOS.md`).
 - **BitTorrent**: abre un `.torrent`, mira su contenido, elige archivos y carpeta y descarga con progreso, pausa,
   reanudación y cancelación. Nada empieza ni se ejecuta solo y se puede desactivar del todo (`docs/TORRENTS.md`).
+- **Descargar de internet**: pega un enlace de YouTube, X (Twitter), Instagram, TikTok, Facebook, Twitch, Vimeo,
+  SoundCloud, Reddit y más de mil sitios y guarda el vídeo (MP4, MKV o WEBM, hasta 8K) o solo el audio (MP3, M4A,
+  Opus, FLAC, WAV, OGG u original sin recomprimir) con la mejor calidad disponible. Vista previa, varios enlaces
+  a la vez, listas de reproducción, subtítulos y sesión del navegador para contenido que pide iniciar sesión.
+  Usa yt-dlp, que la aplicación instala y actualiza desde su página oficial cuando lo pides.
 - **Editor de imágenes**: recortar, girar, enderezar, tamaño, márgenes; color y filtros no destructivos;
   pixelar, mosaico y desenfoque por zonas; dibujo, flechas, formas y texto; capas; deshacer; exportar.
 - **Editor de vídeo**: línea de tiempo con pistas, recortar, dividir, mover, velocidad, volumen, fundidos,
@@ -74,10 +79,10 @@ Todas las descargas están en [Releases](https://github.com/ElTal74/AeroPlayer/r
 
 | Sistema | Descarga | Cómo |
 | --- | --- | --- |
-| Windows 10 y 11 (64 bits) | `AeroPlayer-1.3.1-setup.exe` | Instalador propio, no requiere administrador |
-| Windows (portable) | `AeroPlayer-1.3.1-portable.zip` | Descomprimir y ejecutar `AeroPlayer.exe` |
-| Linux (64 bits) | `AeroPlayer-1.3.1-linux-x86_64.tar.gz` | Descomprimir y ejecutar `./install.sh` (menú y «Abrir con») |
-| macOS 14+ (Apple Silicon) | `AeroPlayer-1.3.1-macos-arm64.dmg` | Arrastrar AERO Player a Aplicaciones; la primera vez, clic derecho › Abrir |
+| Windows 10 y 11 (64 bits) | `AeroPlayer-1.4.0-setup.exe` | Instalador propio, no requiere administrador |
+| Windows (portable) | `AeroPlayer-1.4.0-portable.zip` | Descomprimir y ejecutar `AeroPlayer.exe` |
+| Linux (64 bits) | `AeroPlayer-1.4.0-linux-x86_64.tar.gz` | Descomprimir y ejecutar `./install.sh` (menú y «Abrir con») |
+| macOS 14+ (Apple Silicon) | `AeroPlayer-1.4.0-macos-arm64.dmg` | Arrastrar AERO Player a Aplicaciones; la primera vez, clic derecho › Abrir |
 
 En Linux y macOS todo funciona igual salvo lo exclusivo del Explorador de Windows (iconos AERO, menú del clic
 derecho y vista rápida con Espacio). Para hacerlo predeterminado para todos tus archivos: **Ajustes › Archivos y
@@ -192,7 +197,8 @@ Decisiones principales:
 ## Privacidad
 
 Sin telemetría: AERO Player no envía datos de uso a nadie. Solo se conecta a internet para buscar versiones nuevas
-(desactivable) y para las descargas BitTorrent que inicies tú. Datos en `%APPDATA%\AeroPlayer` (preferencias, biblioteca, listas) y
+(desactivable), para las descargas BitTorrent y de enlaces que inicies tú y para instalar o actualizar el motor de
+descargas (yt-dlp) cuando lo pidas. Datos en `%APPDATA%\AeroPlayer` (preferencias, biblioteca, listas) y
 caché en `%LOCALAPPDATA%\AeroPlayer\cache`. Ajustes › Privacidad permite borrar historial, caché o todo.
 Desinstalar no borra tus archivos multimedia.
 

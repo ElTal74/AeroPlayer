@@ -1,5 +1,25 @@
 # Registro de cambios
 
+## 1.4.0 · Descargar de internet
+
+- **Nuevo apartado «Descargar de internet»** en la barra lateral.
+  - Pega un enlace de YouTube, X (Twitter), Instagram, TikTok, Facebook, Twitch, Vimeo, SoundCloud, Reddit o
+    cualquiera de los más de mil sitios compatibles, y elige **vídeo** o **solo audio**.
+  - **Vídeo** en MP4 (el más compatible), MKV (las pistas tal cual, sin recomprimir) o WEBM, con la máxima
+    resolución disponible (hasta 8K) o una más baja. Se descargan por separado las mejores pistas de vídeo y de
+    audio y se unen con FFmpeg; se incrustan la portada, los capítulos, los datos y, si quieres, los subtítulos.
+  - **Audio** en MP3, M4A (AAC), Opus, FLAC, WAV, OGG o el original sin recomprimir, con la calidad máxima o el
+    bitrate que elijas; con portada y datos (título, artista…).
+  - **Vista previa** antes de descargar: miniatura, título, autor, duración y la mejor resolución que tiene el
+    enlace (la lista de calidades solo ofrece las que existen).
+  - Varios enlaces a la vez, listas de reproducción enteras y cola con avance, velocidad, tiempo restante,
+    cancelar, reintentar, abrir y mostrar en la carpeta. También aparecen en el centro de tareas.
+  - Para lo que pide iniciar sesión (Instagram, vídeos con restricción de edad…) se puede usar la sesión que ya
+    tengas abierta en tu navegador. Nada sale de tu equipo.
+  - Mensajes claros cuando algo falla (contenido privado, solo para miembros, no disponible en tu país…).
+  - Motor: yt-dlp. Si no lo tienes, la aplicación lo instala desde su página oficial con comprobación SHA-256 y
+    avisa cuando conviene actualizarlo (los sitios cambian a menudo).
+
 ## 1.3.1 · Vista rápida que no se amontona
 
 - **Arreglado: los botones de la vista rápida se montaban unos sobre otros** al abrir una foto pequeña o

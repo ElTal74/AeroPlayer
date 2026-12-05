@@ -108,6 +108,14 @@ DEFAULTS: dict = {
     "max_parallel_jobs": 2,
     "use_hw_encoding": True,
     "ffmpeg_path": "",
+    "linkdl_dir": "",                  # vacío = la carpeta Descargas del usuario
+    "linkdl_mode": "video",
+    "linkdl_video_fmt": "mp4",
+    "linkdl_video_q": 0,               # 0 = la máxima disponible
+    "linkdl_audio_fmt": "mp3",
+    "linkdl_audio_q": 0,
+    "linkdl_subs": False,
+    "linkdl_cookies": "",
     "soffice_path": "",
     "quicklook_enabled": False,
     "quicklook_hotkey": "Ctrl+Shift+Space",

@@ -17,7 +17,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 RUNNING, DONE, ERROR, CANCELLED = "running", "done", "error", "cancelled"
 STATE_LABELS = {RUNNING: "En curso", DONE: "Terminada", ERROR: "Error", CANCELLED: "Cancelada"}
 KIND_LABELS = {"extract": "Extraer", "compress": "Comprimir", "convert": "Convertir", "export": "Exportar vídeo",
-               "image": "Exportar imagen", "torrent": "Descarga BitTorrent", "other": "Tarea"}
+               "image": "Exportar imagen", "torrent": "Descarga BitTorrent",
+               "download": "Descarga de internet", "other": "Tarea"}
 HISTORY_MAX = 200
 
 

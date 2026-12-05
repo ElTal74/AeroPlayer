@@ -67,6 +67,8 @@ PATHS: dict[str, str] = {
     "up": f'<path {_S} d="m6 14.5 6-6 6 6"/>',
     "down": f'<path {_S} d="m6 9.5 6 6 6-6"/>',
     "download": f'<path {_S} d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path {_S} d="M5 19.5h14"/>',
+    "link": f'<path {_S} d="M10.2 13.8a3.8 3.8 0 0 0 5.4 0l3-3a3.8 3.8 0 0 0-5.4-5.4l-1.1 1.1"/><path {_S} d="M13.8 10.2a3.8 3.8 0 0 0-5.4 0l-3 3a3.8 3.8 0 0 0 5.4 5.4l1.1-1.1"/>',
+    "paste": f'<rect {_S} x="5" y="5" width="14" height="15.5" rx="2"/><path {_S} d="M9 5V3.8h6V5"/><path {_S} d="M8.5 11h7M8.5 14.5h5"/>',
     "subtitles": f'<rect {_S} x="3" y="5" width="18" height="14" rx="2.5"/><path {_S} d="M6.5 12.5h4M13 12.5h4.5M6.5 15.5h7M15.5 15.5h2"/>',
     "audio_track": f'<path {_S} d="M4 12h2M8 8v8M12 5v14M16 9v6M20 11v2"/>',
     "speed": f'<path {_S} d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path {_S} d="m12 16 4-5"/>',

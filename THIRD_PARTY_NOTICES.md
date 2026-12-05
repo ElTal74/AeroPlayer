@@ -44,8 +44,10 @@ independientes y pueden sustituirse por versiones modificadas.
 |---|---|---|
 | FFmpeg / ffprobe | GPL-3.0 (builds «gpl») o LGPL | Se ejecuta como proceso independiente para convertir audio/vídeo. Se detecta en `bin\` junto al programa, en el `PATH` o en la ruta de Ajustes. Si se incluye en el paquete (`build.ps1 -BundleFFmpeg`), debe acompañarse de su licencia y de la indicación de dónde obtener su código fuente (https://ffmpeg.org). |
 | LibreOffice | MPL-2.0 | Opcional. Se detecta si está instalado y se usa en modo `--headless` para vistas de alta fidelidad y conversiones ofimáticas. No se redistribuye. |
+| yt-dlp | Unlicense (dominio público) | Opcional. Motor de «Descargar de internet»: se ejecuta como proceso independiente. Si no está en `bin\` ni en el `PATH`, la aplicación ofrece descargar el ejecutable oficial de https://github.com/yt-dlp/yt-dlp (con comprobación SHA-256) en la carpeta de datos del usuario. No se redistribuye en el paquete. |
 | WinRAR (`Rar.exe`) | Licencia propietaria de RARLAB | Opcional. Solo para **crear** archivos RAR (formato propietario): si WinRAR está instalado se usa su `Rar.exe` como proceso independiente. No se redistribuye. Para extraer RAR se usa también, o el `tar.exe` de Windows. |
 
 ## Telemetría
 
-Ninguna. AERO Player no realiza conexiones de red.
+Ninguna. AERO Player no envía datos de uso; solo se conecta a internet para lo que pides (buscar versiones nuevas,
+descargas BitTorrent y de enlaces, e instalar el motor de descargas).

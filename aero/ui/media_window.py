@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QKeySequence, QLinearGradient, QPainter, QShortcut, QColor
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMenu, QSizePolicy, QSlider, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMenu, QSizePolicy, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from aero.i18n import tr
@@ -26,44 +26,11 @@ from aero.core.geometry import fit_window, keep_aspect
 from aero.core.series import folder_episodes
 from aero.ui.glass import (ClickSlider, CoverArt, GlassPanel, IconButton, PlayButton, h_layout, label, opaque_video,
                            tm, transport_row, v_layout)
+from aero.ui.glass import ElideLabel
 from aero.ui.glasswindow import RADIUS, DragArea, GlassWindow, OverlayWindow, kill_override_cursor
 from aero.ui.async_util import run_async
 
 WM_SIZING = 0x0214
-
-
-class ElideLabel(QLabel):
-    """Etiqueta de una línea que se acorta con «…» cuando no cabe (y enseña el texto entero al pasar el ratón)."""
-
-    def __init__(self, role: str | None = None, mode=Qt.TextElideMode.ElideRight, parent=None):
-        super().__init__(parent)
-        self._full = ""
-        self._mode = mode
-        if role:
-            self.setProperty("role", role)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setMinimumWidth(0)
-
-    def setText(self, text: str) -> None:
-        self._full = text or ""
-        self._elide()
-
-    def text(self) -> str:
-        return self._full
-
-    def _elide(self) -> None:
-        shown = self.fontMetrics().elidedText(self._full, self._mode, max(0, self.width()))
-        super().setText(shown)
-        self.setToolTip(self._full if shown != self._full else "")
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._elide()
-
-    def minimumSizeHint(self):
-        h = super().minimumSizeHint()
-        h.setWidth(0)
-        return h
 
 
 class _Shade(DragArea):

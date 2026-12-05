@@ -1136,3 +1136,39 @@ def make_app_icon(size: int = 256) -> QPixmap:
     p.fillPath(gloss, gg)
     p.end()
     return QPixmap.fromImage(img)
+
+
+class ElideLabel(QLabel):
+    """Etiqueta de una línea que se acorta con «…» cuando no cabe (y enseña el texto entero al pasar el ratón)."""
+
+    def __init__(self, role: str | None = None, mode=Qt.TextElideMode.ElideRight, parent=None):
+        super().__init__(parent)
+        self._full = ""
+        self._mode = mode
+        if role:
+            self.setProperty("role", role)
+        from PySide6.QtWidgets import QSizePolicy
+
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def setText(self, text: str) -> None:
+        self._full = text or ""
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self._full, self._mode, max(0, self.width()))
+        super().setText(shown)
+        self.setToolTip(self._full if shown != self._full else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def minimumSizeHint(self):
+        h = super().minimumSizeHint()
+        h.setWidth(0)
+        return h
