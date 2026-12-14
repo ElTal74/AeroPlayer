@@ -60,7 +60,8 @@ código: https://github.com/ElTal74/AeroPlayer
 - **Vista rápida** desde el Explorador de Windows (atajo global, y opcionalmente barra espaciadora).
 - **Cristal real**: el escritorio y las aplicaciones de detrás se ven a través de la ventana, desenfocados
   (Esmerilado) o nítidos (Transparente), también en segundo plano; transparencia ajustable o modo Opaco.
-- **Temas**: galería de 10 temas con vista previa y editor de temas propios (colores, materiales, burbujas,
+- **Temas**: estética Ónix de serie (oscura y sobria, con seis variantes de color, incluida una clara) y
+  los temas Aero de cristal y burbujas; galería con vista previa y editor de temas propios (colores, materiales, burbujas,
   nubes, césped, partículas, reflejos, ondas, movimiento e imagen de fondo; importar y exportar). Reducir
   animaciones; atajos configurables; teclado.
 
@@ -79,10 +80,10 @@ Todas las descargas están en [Releases](https://github.com/ElTal74/AeroPlayer/r
 
 | Sistema | Descarga | Cómo |
 | --- | --- | --- |
-| Windows 10 y 11 (64 bits) | `AeroPlayer-1.4.0-setup.exe` | Instalador propio, no requiere administrador |
-| Windows (portable) | `AeroPlayer-1.4.0-portable.zip` | Descomprimir y ejecutar `AeroPlayer.exe` |
-| Linux (64 bits) | `AeroPlayer-1.4.0-linux-x86_64.tar.gz` | Descomprimir y ejecutar `./install.sh` (menú y «Abrir con») |
-| macOS 14+ (Apple Silicon) | `AeroPlayer-1.4.0-macos-arm64.dmg` | Arrastrar AERO Player a Aplicaciones; la primera vez, clic derecho › Abrir |
+| Windows 10 y 11 (64 bits) | `AeroPlayer-1.5.0-setup.exe` | Instalador propio, no requiere administrador |
+| Windows (portable) | `AeroPlayer-1.5.0-portable.zip` | Descomprimir y ejecutar `AeroPlayer.exe` |
+| Linux (64 bits) | `AeroPlayer-1.5.0-linux-x86_64.tar.gz` | Descomprimir y ejecutar `./install.sh` (menú y «Abrir con») |
+| macOS 14+ (Apple Silicon) | `AeroPlayer-1.5.0-macos-arm64.dmg` | Arrastrar AERO Player a Aplicaciones; la primera vez, clic derecho › Abrir |
 
 En Linux y macOS todo funciona igual salvo lo exclusivo del Explorador de Windows (iconos AERO, menú del clic
 derecho y vista rápida con Espacio). Para hacerlo predeterminado para todos tus archivos: **Ajustes › Archivos y

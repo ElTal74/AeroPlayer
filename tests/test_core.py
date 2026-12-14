@@ -101,7 +101,7 @@ def test_settings_corrupt_file(tmp_path, qapp):
 
     path = tmp_path / "s.json"
     path.write_text("{no es json", encoding="utf-8")
-    assert Settings(path).get("theme") == "burbuja"
+    assert Settings(path).get("theme") == "onix"
 
 
 # ----------------------------------------------------------------------------- subtítulos

@@ -43,6 +43,7 @@ DIRECTIONS = {"up": "Hacia arriba", "down": "Hacia abajo", "left": "Hacia la izq
 BASE_SPEC: dict = {
     "name": "Tema",
     "light": False,
+    "look": "aero",               # estilo de dibujo: «aero» (cristal y gel) u «onyx» (grafito plano, bordes finos)
     "bg1": "#2c2542", "bg2": "#1f3b47", "bg3": "#3d2a47",
     "accent": "#8fe3ff", "accent2": "#ff9ad5",
     "highlight": "#ffffff",       # tono de reflejos y brillos
@@ -147,6 +148,36 @@ PRESETS: dict[str, dict] = {
                                       "particles": {"on": True, "amount": 0.12}}),
 }
 
+
+
+def _onyx(**kw) -> dict:
+    """Temas Ónix: fondo casi negro, superficies grafito opacas, bordes finos y un solo color de acento.
+
+    Sin decoración animada (burbujas, ondas ni resplandor): el color lo ponen las carátulas y las imágenes.
+    """
+    deco = {"bubbles": {"on": False}, "waves": {"on": False}, "sun": {"on": False}}
+    deco.update(kw.pop("deco", {}))
+    base = dict(look="onyx", glow=0.15, glass=0.9, edge=0.4, shadow=0.55, orb=0.16, highlight="#ffffff")
+    base.update(kw)
+    return _spec(deco=deco, **base)
+
+
+ONYX: dict[str, dict] = {
+    "onix": _onyx(name="Ónix", bg1="#09090b", bg2="#0e0e11", bg3="#0b0b0e", accent="#f4f4f5", accent2="#a1a1aa"),
+    "onix_medianoche": _onyx(name="Ónix Medianoche", bg1="#06080f", bg2="#0b1020", bg3="#080b16", accent="#8fb1ff",
+                             accent2="#5b7cff"),
+    "onix_ambar": _onyx(name="Ónix Ámbar", bg1="#0b0907", bg2="#120e09", bg3="#0d0a08", accent="#f5b54a",
+                        accent2="#e88a2e"),
+    "onix_rubi": _onyx(name="Ónix Rubí", bg1="#0c0708", bg2="#14090c", bg3="#0e0809", accent="#ff5c72",
+                       accent2="#d63a55"),
+    "onix_jade": _onyx(name="Ónix Jade", bg1="#060b09", bg2="#09140f", bg3="#070d0b", accent="#4be0a6",
+                       accent2="#22b583"),
+    "onix_claro": _onyx(name="Ónix Claro", light=True, bg1="#f4f4f5", bg2="#fafafa", bg3="#eeeef0",
+                        accent="#18181b", accent2="#52525b", shadow=0.25, orb=0.0),
+}
+# Los Ónix van primero: son la estética principal de AERO Player.
+PRESETS = {**ONYX, **PRESETS}
+
 # Compatibilidad: claves antiguas que sigan en archivos de ajustes.
 THEMES = PRESETS
 DEFAULT_CUSTOM = {"bg1": "#2c2542", "bg2": "#1f3b47", "accent": "#8fe3ff", "accent2": "#ff9ad5", "light": False}
@@ -181,9 +212,28 @@ def _mix(a: str, b: str, t: float = 0.5) -> str:
                   int(ca.blue() + (cb.blue() - ca.blue()) * t)).name()
 
 
+def is_onyx(t: "Theme") -> bool:
+    return (t.spec or {}).get("look") == "onyx"
+
+
+def on_accent(t: "Theme") -> str:
+    """Color del texto sobre el acento (botón principal, pestaña elegida): negro o blanco según el contraste."""
+    return "#0a0a0b" if QColor(t.accent).lightnessF() > 0.6 else "#ffffff"
+
+
 def theme_from_spec(key: str, spec: dict) -> Theme:
     s = normalize_spec(spec)
     light = bool(s["light"])
+    if s.get("look") == "onyx":
+        return Theme(
+            key, s["name"], not light,
+            ((0.0, s["bg1"]), (0.5, s["bg2"]), (1.0, s["bg3"])),
+            ((s["accent"], 0.15, 0.0, 0.55), (s["accent2"], 0.95, 1.0, 0.45)),
+            "#18181b" if light else "#f4f4f5", "#52525b" if light else "#a1a1aa", s["accent"], s["accent2"],
+            "#ffffff" if light else "#131316", "#fafafa" if light else "#111114", "#d4d4d8" if light else "#27272a",
+            (s["accent"], s["accent2"], _mix(s["accent"], "#9affc9"), _mix(s["accent2"], "#b9a2ff"), "#ffe39a"),
+            s,
+        )
     solid = "#f3faff" if light else QColor(_mix(s["bg1"], "#000000", 0.35)).name()
     return Theme(
         key, s["name"], not light,
@@ -197,7 +247,7 @@ def theme_from_spec(key: str, spec: dict) -> Theme:
 
 
 def get_theme(key: str) -> Theme:
-    k = key if key in PRESETS else "burbuja"
+    k = key if key in PRESETS else "onix"
     return theme_from_spec(k, PRESETS[k])
 
 
@@ -229,6 +279,9 @@ class GlassStyle:
 def glass_style(theme: Theme, intensity: float, high_opacity: bool) -> GlassStyle:
     s = theme.spec or BASE_SPEC
     glow, edge, shadow = float(s.get("glow", 0.6)), float(s.get("edge", 0.6)), float(s.get("shadow", 0.4))
+    if s.get("look") == "onyx":
+        # Ónix: superficies casi opacas, siempre legibles, sin casquetes de brillo
+        return GlassStyle(0.94 if high_opacity else 0.86, high_opacity, 0.10, 0.0, glow, edge, shadow)
     if high_opacity:
         return GlassStyle(0.96, True, 0.25, 0.0, glow, edge, shadow)
     intensity = max(0.0, min(1.0, intensity)) * (0.5 + float(s.get("glass", 0.5)))
@@ -247,7 +300,19 @@ def _assets(t: Theme) -> dict[str, str]:
     folder = cache_dir() / "theme"
     folder.mkdir(parents=True, exist_ok=True)
     off_knob = "#ffffff" if t.dark else "#7c93a8"
-    files = {
+    if is_onyx(t):
+        track = "#3f3f46" if t.dark else "#d4d4d8"
+        files = {
+            "switch_off": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 20"><rect x="0.5" y="0.5" '
+                          f'width="35" height="19" rx="9.5" fill="{track}"/><circle cx="10" cy="10" r="7" '
+                          f'fill="{"#a1a1aa" if t.dark else "#ffffff"}"/></svg>',
+            "switch_on": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 20"><rect x="0.5" y="0.5" '
+                         f'width="35" height="19" rx="9.5" fill="{t.accent}"/><circle cx="26" cy="10" r="7" '
+                         f'fill="{on_accent(t)}"/></svg>',
+        }
+    else:
+        files = {}
+    files = files or {
         "switch_off": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 20"><rect x="0.5" y="0.5" width="35" '
                       f'height="19" rx="9.5" fill="{t.text}" fill-opacity="0.12" stroke="{t.text}" stroke-opacity="0.35"/>'
                       f'<circle cx="10" cy="10" r="6" fill="{off_knob}" fill-opacity="0.85"/></svg>',
@@ -262,7 +327,7 @@ def _assets(t: Theme) -> dict[str, str]:
                      f'stroke-opacity="0.12"/></svg>',
     }
     out = {}
-    for name, svg in files.items():
+    for name, svg in files.items():  # noqa: B007
         path = folder / f"{t.key.replace(':', '_')}_{abs(hash(svg)) % 10 ** 8}_{name}.svg"
         try:
             if not path.exists():
@@ -288,7 +353,24 @@ def build_qss(t: Theme, high_opacity: bool) -> str:
     field_border = rgba("#ffffff", 0.22) if dark else rgba("#0a3a66", 0.22)
     track = rgba("#ffffff", 0.16) if dark else rgba("#0a3a66", 0.16)
     c = QColor(t.accent)
-    return f"""
+    onyx = is_onyx(t)
+    primary_text = on_accent(t) if onyx else ("#00172a" if dark else "#ffffff")
+    chunk = (f"background: {c.name()};" if onyx else
+             f"background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {c.name()}, stop:1 {QColor(t.accent2).name()});")
+    if onyx:
+        sel = rgba(t.text, 0.14)
+        checked = rgba(t.text, 0.10)
+        hover = rgba(t.text, 0.06)
+        field_border = rgba(t.text, 0.10)
+        track = rgba(t.text, 0.10)
+    extra = (f"""
+QPushButton:checked, QToolButton:checked {{ color: {on_accent(t)}; }}
+QTabBar::tab:selected {{ color: {on_accent(t)}; font-weight: 600; }}
+QLabel[role="h1"] {{ font-size: 20pt; font-weight: 700; }}
+QLabel[role="h2"] {{ font-size: 13pt; font-weight: 700; }}
+QLabel[role="caption"], QLabel[role="muted"] {{ color: {t.text2}; }}
+""" if onyx else "")
+    qss = f"""
 * {{ font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; font-size: 10pt; color: {t.text}; }}
 QWidget:disabled {{ color: {rgba(t.text, 0.4)}; }}
 QLabel[role="h1"] {{ font-family: 'Segoe UI Variable Display', 'Segoe UI'; font-size: 19pt; font-weight: 600; }}
@@ -300,7 +382,7 @@ QLabel[role="accent"] {{ color: {t.accent}; font-weight: 600; }}
 QLabel[role="value"] {{ color: {t.text}; font-size: 9pt; font-weight: 600; }}
 
 QToolButton::menu-indicator {{ image: none; }}
-QPushButton[kind="primary"] {{ color: {"#00172a" if dark else "#ffffff"}; font-weight: 600; }}
+QPushButton[kind="primary"] {{ color: {primary_text}; font-weight: 600; }}
 
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 36px; height: 20px; image: url("{a['switch_off']}"); }}
@@ -309,8 +391,7 @@ QCheckBox:focus {{ color: {t.accent}; }}
 
 QProgressBar {{ background: {track}; border: none; border-radius: 5px; max-height: 10px; min-height: 10px;
     text-align: center; font-size: 8pt; color: transparent; }}
-QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {c.name()},
-    stop:1 {QColor(t.accent2).name()}); }}
+QProgressBar::chunk {{ border-radius: 5px; {chunk} }}
 
 QScrollArea {{ border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px 2px; }}
@@ -341,3 +422,4 @@ QTextBrowser, QPlainTextEdit, QTextEdit {{ background: transparent; border: none
 QSplitter::handle {{ background: transparent; }}
 QSizeGrip {{ width: 12px; height: 12px; }}
 """
+    return qss + extra    # lo de Ónix va al final: sus reglas mandan

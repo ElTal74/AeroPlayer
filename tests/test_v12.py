@@ -137,17 +137,25 @@ def test_button_border_is_continuous(qapp):
     from aero.ui.main_window import apply_theme
     from aero.ui.style import paint_glass_button
 
-    apply_theme(qapp, Settings())
-    img = QImage(120, 40, QImage.Format.Format_ARGB32_Premultiplied)
-    img.fill(QColor(20, 20, 40))
-    p = QPainter(img)
-    paint_glass_button(p, img.rect())
-    p.end()
-    top = QColor(img.pixel(60, 0)).lightness()
-    bottom = QColor(img.pixel(60, 39)).lightness()
+    def edges(theme):
+        s = Settings()
+        s.set("onix_intro_done", True)
+        s.set("theme", theme)
+        apply_theme(qapp, s)
+        img = QImage(120, 40, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(QColor(20, 20, 40))
+        p = QPainter(img)
+        paint_glass_button(p, img.rect())
+        p.end()
+        return QColor(img.pixel(60, 0)).lightness(), QColor(img.pixel(60, 39)).lightness()
+
     bg = QColor(20, 20, 40).lightness()
+    top, bottom = edges("burbuja")                   # cristal: borde de luz bien visible
     assert top - bg > 30 and bottom - bg > 30, (top, bottom, bg)
     assert abs(top - bottom) < 25
+    top, bottom = edges("onix")                      # Ónix: borde fino, pero igual arriba y abajo
+    assert top - bg > 6 and bottom - bg > 6, (top, bottom, bg)
+    assert abs(top - bottom) < 6
 
 
 # ----------------------------------------------------------------------------- 5 · temas y deslizadores

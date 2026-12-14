@@ -53,7 +53,7 @@ def apply_theme(key: str, motion: bool = True) -> None:
     from aero.ui.theme import PRESETS, build_qss, theme_from_spec
 
     app = QApplication.instance()
-    key = key if key in PRESETS else "burbuja"
+    key = key if key in PRESETS else "onix"
     spec = copy.deepcopy(PRESETS[key])
     if motion and float(spec["motion"]["speed"]) <= 0:
         spec["motion"]["speed"] = 0.35
@@ -186,7 +186,7 @@ class InstallerWindow(GlassWindow):
         self.opts = opts or core.Options()
         if opts is None and self.existing is not None:
             self.opts.target = self.existing.folder
-        self._chosen_theme = core.current_theme() or "burbuja"
+        self._chosen_theme = core.current_theme() or "onix"
         self._queue: queue.Queue = queue.Queue()
         self._worker: threading.Thread | None = None
         self._cancel = threading.Event()
@@ -685,7 +685,7 @@ def main_install() -> int:
     from aero.i18n import DEFAULT_LANGUAGE, set_language
 
     set_language(core.current_setting("language") or DEFAULT_LANGUAGE)
-    apply_theme(core.current_theme() or "burbuja")
+    apply_theme(core.current_theme() or "onix")
     w = InstallerWindow(payload_dir())
     w.show()
     return app.exec()
@@ -703,7 +703,7 @@ def main_update() -> int:
 
     app = _app()
     set_language(core.current_setting("language") or DEFAULT_LANGUAGE)
-    apply_theme(core.current_theme() or "burbuja")
+    apply_theme(core.current_theme() or "onix")
     payload = payload_dir()
     if payload is None:
         return main_install()
@@ -765,7 +765,7 @@ def main_uninstall(quiet: bool = False) -> int:
     if quiet:
         uninstall(folder)
         return 0
-    apply_theme(core.current_theme() or "burbuja")
+    apply_theme(core.current_theme() or "onix")
     w = UninstallWindow(folder)
     w.show()
     w.destroyed.connect(app.quit)

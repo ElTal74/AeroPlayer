@@ -46,7 +46,8 @@ SHORTCUT_LABELS = {
 }
 
 DEFAULTS: dict = {
-    "theme": "burbuja",
+    "theme": "onix",
+    "onix_intro_done": False,          # 1.5: la estética Ónix sustituye una sola vez al tema por defecto antiguo
     "language": "",                  # código de aero.i18n.LANGUAGES; vacío = el de Windows
     "custom_colors": {},
     "user_themes": {},

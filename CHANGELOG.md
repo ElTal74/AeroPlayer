@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## 1.5.0 · Estética nueva: Ónix
+
+- **Nueva estética «Ónix», la de serie.** Fondo casi negro, superficies grafito opacas con bordes finos, texto
+  blanco y gris, y un solo color de acento: el color lo ponen las carátulas, las fotos y los vídeos.
+  - Botón principal, pestaña elegida y botón de reproducir en una píldora maciza del color de acento, con el
+    texto en contraste.
+  - Botones, campos, menús, deslizadores e interruptores planos, sin brillos de gel ni burbujas.
+  - Barra lateral con el apartado activo marcado por un fondo suave y una línea de acento.
+  - La ventana es casi opaca: se lee bien sobre cualquier fondo de escritorio.
+- **Seis temas Ónix:** Ónix (blanco), Medianoche (azul), Ámbar, Rubí, Jade y Ónix Claro.
+- Quien usaba el tema de serie anterior pasa a Ónix una sola vez; quien había elegido otro tema lo conserva.
+  Los temas Aero (Burbuja, Frutiger Aero, Nature, Sky, Cosmos…) siguen en Ajustes › Temas.
+
 ## 1.4.0 · Descargar de internet
 
 - **Nuevo apartado «Descargar de internet»** en la barra lateral.

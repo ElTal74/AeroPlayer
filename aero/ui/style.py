@@ -21,6 +21,8 @@ R_MENU = 12
 R_ITEM = 8
 
 
+from aero.ui.theme import is_onyx  # noqa: E402
+
 def _a(color, alpha: float) -> QColor:
     c = QColor(color)
     c.setAlphaF(max(0.0, min(1.0, alpha)))
@@ -39,6 +41,37 @@ def rounded(r: QRectF, radius: float) -> QPainterPath:
     return path
 
 
+def _paint_onyx_button(p: QPainter, r: QRectF, path: QPainterPath, t, *, hover, pressed, checked, focus, enabled,
+                       kind, radius) -> None:
+    """Botón Ónix: superficie grafito plana con borde fino; el principal y el elegido, rellenos de acento."""
+    if not enabled:
+        p.setOpacity(p.opacity() * 0.45)
+        hover = pressed = False
+    ink = QColor(t.text)
+    if kind == "primary" or checked:
+        fill = QColor(t.accent)
+        if hover and not pressed:
+            fill = fill.lighter(108) if fill.lightnessF() < 0.6 else fill.darker(106)
+        if pressed:
+            fill = fill.darker(112)
+        p.fillPath(path, fill)
+    elif kind == "flat" and not (hover or pressed):
+        pass
+    else:
+        base = 0.11 if pressed else (0.09 if hover else 0.055)
+        p.fillPath(path, _a(ink, base))
+        edge = _a(ink, 0.20 if hover else 0.11)
+        if kind == "danger" and hover:
+            edge = QColor("#ff6b81")
+        p.setPen(QPen(edge, 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+    if focus:
+        p.setPen(QPen(_a(t.accent, 0.9), 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(rounded(r.adjusted(-1.5, -1.5, 1.5, 1.5), radius + 1.5))
+
+
 def paint_glass_button(p: QPainter, rect, *, hover=False, pressed=False, checked=False, focus=False,
                        enabled=True, kind: str = "", radius: float = R_BUTTON) -> None:
     """Botón de cristal/gel: relleno con casquete brillante, borde uniforme y brillo de acento al pasar."""
@@ -50,6 +83,11 @@ def paint_glass_button(p: QPainter, rect, *, hover=False, pressed=False, checked
     path = rounded(r, radius)
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    if is_onyx(t):
+        _paint_onyx_button(p, r, path, t, hover=hover, pressed=pressed, checked=checked, focus=focus,
+                           enabled=enabled, kind=kind, radius=radius)
+        p.restore()
+        return
     if not enabled:
         p.setOpacity(p.opacity() * 0.45)        # desactivado: se nota que no se puede pulsar
         hover = pressed = False
@@ -118,6 +156,13 @@ def paint_field(p: QPainter, rect, *, focus=False, hover=False, enabled=True, ra
     path = rounded(r, radius)
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    if is_onyx(t):
+        ink = QColor(t.text)
+        p.fillPath(path, _a(ink, 0.06 if hover else 0.04))
+        p.setPen(QPen(_a(ink, 0.40) if focus else _a(ink, 0.16 if hover else 0.10), 1))
+        p.drawPath(path)
+        p.restore()
+        return
     if tm().glass.solid and not t.dark:
         p.fillPath(path, QColor(t.solid))
     else:
@@ -143,6 +188,12 @@ def paint_popup(p: QPainter, rect, radius: float = R_MENU) -> None:
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
     p.fillRect(QRectF(rect), Qt.GlobalColor.transparent)
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    if is_onyx(t):
+        p.fillPath(path, _a(QColor(t.solid), 0.99))
+        p.setPen(QPen(_a(QColor(t.text), 0.12), 1))
+        p.drawPath(path)
+        p.restore()
+        return
     g = QLinearGradient(0, r.top(), 0, r.bottom())
     base = QColor(t.solid)
     g.setColorAt(0, _a(base.lighter(125 if t.dark else 100), 0.97))
@@ -163,6 +214,14 @@ def paint_slider_handle(p: QPainter, c: QPointF, rad: float, *, hover=False, pre
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
+    if is_onyx(t):
+        p.setBrush(_a("#000000", 0.35))
+        p.drawEllipse(QPointF(c.x(), c.y() + 1), rad - 1, rad - 1)
+        p.setBrush(QColor(t.accent if not t.dark else "#ffffff"))
+        p.drawEllipse(c, rad - 1.5 if not (hover or pressed) else rad - 0.5, rad - 1.5 if not (hover or pressed)
+                      else rad - 0.5)
+        p.restore()
+        return
     p.setBrush(_a("#000000", 0.18))
     p.drawEllipse(QPointF(c.x(), c.y() + 1), rad, rad)
     body = QRadialGradient(QPointF(c.x() - rad * 0.3, c.y() - rad * 0.35), rad * 1.3)
@@ -432,7 +491,8 @@ class AeroStyle(QProxyStyle):
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         cy = groove.center().y()
-        h = 6.0
+        onyx = is_onyx(t)
+        h = 4.0 if onyx else 6.0
         track = QRectF(groove.left() + 1, cy - h / 2, groove.width() - 2, h)
         tp = rounded(track, h / 2)
         p.fillPath(tp, _a("#ffffff" if t.dark else "#0a3a66", 0.16))
@@ -443,7 +503,9 @@ class AeroStyle(QProxyStyle):
             fill_r = QRectF(hc.x(), track.top(), track.right() - hc.x(), h)
         else:
             fill_r = QRectF(track.left(), track.top(), max(h, hc.x() - track.left()), h)
-        if opt.maximum > opt.minimum and opt.sliderPosition > opt.minimum:
+        if onyx and opt.maximum > opt.minimum and opt.sliderPosition > opt.minimum:
+            p.fillPath(rounded(fill_r, h / 2), QColor(t.accent))
+        elif opt.maximum > opt.minimum and opt.sliderPosition > opt.minimum:
             g = QLinearGradient(fill_r.topLeft(), fill_r.topRight())
             g.setColorAt(0, QColor(t.accent))
             g.setColorAt(1, QColor(t.accent2))

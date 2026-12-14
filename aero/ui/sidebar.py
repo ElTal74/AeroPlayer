@@ -30,6 +30,19 @@ class _Indicator(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = min(self.width(), self.height()) / 2 - 1
+        from aero.ui.theme import is_onyx
+
+        if is_onyx(t):
+            # Ónix: el apartado activo, con fondo suave y una marca de acento a la izquierda
+            box = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+            p.setPen(Qt.PenStyle.NoPen)
+            ink = QColor(t.text)
+            ink.setAlphaF(0.12)
+            p.setBrush(ink)
+            p.drawRoundedRect(box, 12, 12)
+            p.setBrush(QColor(t.accent))
+            p.drawRoundedRect(QRectF(box.left() - 1, box.center().y() - 9, 3, 18), 1.5, 1.5)
+            return
         paint_bubble(p, QRectF(self.rect()).center(), r, QColor(t.accent), fill=0.30, rim=1.0)
 
 

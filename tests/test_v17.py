@@ -430,9 +430,11 @@ def test_language_switch_and_plurals(controller, qapp):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="solo Windows (instalador, registro o DWM)")
-def test_installer_in_other_language(qapp):
+def test_installer_in_other_language(qapp, monkeypatch):
     from aero import i18n
-    from aero.installer import ui
+    from aero.installer import core, ui
+
+    monkeypatch.setattr(core, "find_existing", lambda: None)   # como en un equipo sin AERO Player instalado
 
     try:
         i18n.set_language("de")

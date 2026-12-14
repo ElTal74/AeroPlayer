@@ -39,12 +39,18 @@ def resolve_theme(settings):
     """Tema activo: prediseñado, personalizado antiguo («custom») o creado por el usuario («user:<id>»)."""
     from aero.ui.theme import custom_theme, get_theme, theme_from_spec
 
-    key = settings.get("theme") or "burbuja"
+    if not settings.get("onix_intro_done"):
+        # 1.5: quien seguía con el tema por defecto antiguo pasa una vez a la estética nueva (Ónix);
+        # quien eligió otro tema lo conserva. Los temas Aero siguen en Ajustes › Apariencia.
+        settings.set("onix_intro_done", True)
+        if (settings.get("theme") or "burbuja") == "burbuja":
+            settings.set("theme", "onix")
+    key = settings.get("theme") or "onix"
     if key.startswith("user:"):
         spec = (settings.get("user_themes") or {}).get(key[5:])
         if isinstance(spec, dict):
             return theme_from_spec(key, spec)
-        key = "burbuja"
+        key = "onix"
     if key == "custom":
         return custom_theme(settings.get("custom_colors"))
     return get_theme(key)

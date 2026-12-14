@@ -474,7 +474,7 @@ class ThemeGallery(QWidget):
             self.cards[key] = c
             self.grid.addWidget(c, i // cols, i % cols)
         if self.selected not in specs:
-            self.selected = self.s.get("theme") if self.s.get("theme") in specs else "burbuja"
+            self.selected = self.s.get("theme") if self.s.get("theme") in specs else "onix"
         self.select(self.selected)
 
     def select(self, key: str):

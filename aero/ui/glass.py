@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QLayout, QGraphicsOpacityEffect, QHBoxLayout, QLa
                                QStackedWidget, QStyle, QStyleOptionSlider, QToolButton, QVBoxLayout, QWidget)
 
 from aero.ui import icons
-from aero.ui.theme import GlassStyle, Theme, custom_theme, get_theme, glass_style
+from aero.ui.theme import GlassStyle, Theme, custom_theme, get_theme, glass_style, is_onyx
 
 
 class ThemeManager(QObject):
@@ -27,7 +27,7 @@ class ThemeManager(QObject):
 
     def __init__(self):
         super().__init__()
-        self.theme: Theme = get_theme("burbuja")
+        self.theme: Theme = get_theme("onix")
         self.glass: GlassStyle = glass_style(self.theme, 0.55, False)
         self.reduce_motion = False
         self.glass_mode = "blur"          # blur | clear | opaque
@@ -62,6 +62,9 @@ class ThemeManager(QObject):
         tr = max(0.0, min(1.0, transparency))
         if self.glass_mode == "opaque":
             self.window_opacity = 1.0
+        elif is_onyx(self.theme):
+            # Ónix es oscuro y sobrio: el escritorio apenas se intuye detrás
+            self.window_opacity = 0.90 + 0.10 * (1.0 - tr)
         elif self.glass_mode == "blur":
             self.window_opacity = 0.12 + 0.78 * (1.0 - tr)
         else:  # transparente nítido: algo más de tinte para que el texto no compita con lo de detrás
@@ -461,6 +464,19 @@ class GlassPanel(QWidget):
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(r, self.radius, self.radius)
+        if is_onyx(t):
+            # Ónix: tarjeta grafito opaca con borde de 1 px; dentro de otra, apenas un relieve
+            ink = QColor(t.text)
+            if nested:
+                p.fillPath(path, _alpha(t.text, 0.035))
+                p.setPen(QPen(_alpha(t.text, 0.07), 1))
+            else:
+                c = QColor(t.glass)
+                c.setAlphaF(min(1.0, g.fill + (0.08 if self.strong else 0.0)))
+                p.fillPath(path, c)
+                p.setPen(QPen(QColor(ink.red(), ink.green(), ink.blue(), 22), 1))
+            p.drawPath(path)
+            return
         if g.solid:
             c = QColor(t.solid)
             if nested:
@@ -556,7 +572,18 @@ def iridescent_rim(cx: float, cy: float) -> QConicalGradient:
 
 def paint_bubble(p: QPainter, c: QPointF, r: float, tint: QColor, fill: float = 0.12, rim: float = 0.9,
                  iridescent: bool = True) -> None:
-    """Burbuja transparente: cuerpo casi invisible, borde iridiscente, reflejo especular y contraluz."""
+    """Burbuja transparente: cuerpo casi invisible, borde iridiscente, reflejo especular y contraluz.
+
+    Con un tema Ónix es un círculo plano: relleno suave y borde fino, sin reflejos.
+    """
+    t = tm().theme
+    if is_onyx(t):
+        ink = QColor(t.text)
+        p.setPen(QPen(_alpha(t.text, 0.10 + 0.10 * rim), 1))
+        ink.setAlphaF(min(0.22, 0.03 + fill * 0.35))
+        p.setBrush(ink)
+        p.drawEllipse(c, r - 0.5, r - 0.5)
+        return
     body = QRadialGradient(c, r)
     t0, t1 = QColor(tint), QColor(tint)
     t0.setAlphaF(fill * 0.35)
@@ -633,7 +660,18 @@ class IconButton(QToolButton):
         p.translate(-c)
         r = min(self.width(), self.height()) / 2 - 2
         hovered = self.underMouse() and self.isEnabled()
-        if self.danger and hovered:
+        if is_onyx(t) and not (self.danger and hovered):
+            # Ónix: cuadrado redondeado discreto en lugar de burbuja
+            box = QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r)
+            if self.isChecked() and self.checked_bubble:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(_alpha(t.text, 0.14))
+                p.drawRoundedRect(box, r * 0.45, r * 0.45)
+            elif hovered or self.isDown():
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(_alpha(t.text, 0.10 if self.isDown() else 0.07))
+                p.drawRoundedRect(box, r * 0.45, r * 0.45)
+        elif self.danger and hovered:
             paint_bubble(p, c, r, QColor(232, 64, 80), fill=0.55, rim=0.9, iridescent=False)
         elif self.isChecked() and self.checked_bubble:
             paint_bubble(p, c, r, QColor(t.accent), fill=0.32, rim=1.0)
@@ -708,11 +746,23 @@ class PlayButton(QToolButton):
         p.translate(c)
         p.scale(sx, sy)
         p.translate(-c)
-        paint_bubble(p, c, r, QColor(t.accent), fill=0.16 if not self.underMouse() else 0.24, rim=1.0)
+        if is_onyx(t):
+            # Ónix: círculo macizo del color de acento con el símbolo en contraste (como el botón principal)
+            from aero.ui.theme import on_accent
+
+            p.setPen(Qt.PenStyle.NoPen)
+            fill = QColor(t.accent)
+            p.setBrush(fill.lighter(110) if self.underMouse() and fill.lightnessF() < 0.6 else
+                       (fill.darker(106) if self.underMouse() else fill))
+            p.drawEllipse(c, r, r)
+            col = QColor(on_accent(t))
+            shadow = QColor(0, 0, 0, 0)
+        else:
+            paint_bubble(p, c, r, QColor(t.accent), fill=0.16 if not self.underMouse() else 0.24, rim=1.0)
+            col = QColor("#ffffff")
+            shadow = QColor(0, 20, 50, 90)
         # Icono centrado de verdad: el triángulo se compensa ópticamente sobre su centroide.
-        col = QColor("#ffffff")
         p.setPen(Qt.PenStyle.NoPen)
-        shadow = QColor(0, 20, 50, 90)
         k = r * 0.42
         if self.playing:
             bw, gap = k * 0.36, k * 0.34
