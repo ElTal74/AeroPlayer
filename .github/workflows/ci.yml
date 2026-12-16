@@ -1,37 +1,25 @@
-name: CI
-
+name: AERO Player
 on:
-  push:
   pull_request:
-
+  push:
+    branches: [main]
+    paths-ignore: ['website/**', 'web/**', '**.md']
+permissions:
+  contents: read
 jobs:
-  test-and-build:
-    runs-on: windows-latest
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"        # la misma que en desarrollo y en «Versión» (incluye PySide6.QtPdf)
-          cache: pip
       - uses: dtolnay/rust-toolchain@stable
-      - name: Instalar FFmpeg
-        run: choco install ffmpeg -y --no-progress
-      - name: Dependencias
-        run: |
-          python -m venv .venv
-          .venv\Scripts\pip install -r requirements-dev.txt
-      - name: Núcleo nativo (Rust)
-        run: .venv\Scripts\python tools\build_native.py
-      - name: Lint
-        run: .venv\Scripts\ruff check aero tests tools
-      - name: Pruebas
-        run: .venv\Scripts\python -m pytest -q
-      - name: Paquete portable
-        run: |
-          .venv\Scripts\python packaging\make_icon.py
-          .venv\Scripts\python -m PyInstaller packaging\aero.spec --noconfirm --distpath dist --workpath build
-          Compress-Archive -Path dist\AeroPlayer\* -DestinationPath dist\AeroPlayer-portable.zip
-      - uses: actions/upload-artifact@v4
         with:
-          name: AeroPlayer-portable
-          path: dist/AeroPlayer-portable.zip
+          components: clippy,rustfmt
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev ffmpeg
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
