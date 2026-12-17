@@ -1,18 +1,42 @@
-AERO Player 2.0.0-alpha.3
-Windows 11 x64 | Home screen | Ónix | 1220 x 798 | Hardware acceleration
-Local release build | 24,735,744 bytes | SHA-256 110cd81036c28092084ed4af44bd0a439af4396b9b2c9b914c38cce63918e93f
+AERO Player 2.0.0-alpha.4 | 17 December 2026
+Windows 11 x64 | Ryzen 7 5800X3D | 16 logical processors | 32 GB RAM
+Local release build | 29,298,688 bytes | SHA-256 37c5ff3d1651438e192fa4c85942a23d6f116a507be87ec3752dba81f524dd68
+Source commit c4b4fe5526aaca4e89d2b5113976f2cbc08a3d54
 
+Home | Onyx | 1220 x 798 | Balanced | tiny-skia
 cargo build --release --locked
 aero-player.exe --review --bench --long
 
 Run | First redraw requested (ms) | Working set (bytes)
-1   | 880                         | 183369728
-2   | 608                         | 166711296
-3   | 608                         | 167333888
+1   | 131                         | 46624768
+2   | 113                         | 46395392
+3   | 109                         | 46555136
 
-The page shows medians and decimal MB. The executable size refers to the local build.
-The first redraw measures time from main() to the first window frame notification.
-The working set is sampled during continuous redraws about 6.8 seconds into review mode.
-These are neither video frame rates nor memory requirements for an idle player.
-The GitHub runner builds the public binaries from the same tag. Their sizes and hashes
-may differ. Use SHA256SUMS.txt on the release page for download verification.
+The page shows medians in decimal MB. The redraw interval starts at main()
+and ends at the first frame notification. Asset decoding, file loading and
+time until the window accepts user input can extend beyond this point.
+Working set was sampled during continuous redraws at roughly 6.8 seconds.
+
+Comparison of default renderers on the same PC | Windows 11 x64
+Alpha 3 used wgpu. Alpha 4 uses tiny-skia. Same window size and review mode.
+aero-player.exe --review --long [--glass | --session | --library]
+Each sample uses a new process. No personal library or saved preferences.
+
+Screen             | Working set (MB)      | Process CPU (% of machine)
+                   | Alpha 3   | Alpha 4   | Alpha 3       | Alpha 4
+Home, Onyx         |170.6 170.9| 46.2  49.1| 6.032   5.929 | 0.000   0.030
+Home, Liquid Glass |178.5 179.8| 52.9  51.6| 5.882   6.100 | 0.031   0.031
+Music + spectrum   |154.1 153.4| 31.8  32.0| 1.278   0.975 | 0.791   0.456
+Empty library      |147.8 147.8| 28.2  28.3| 5.974   6.065 | 0.000   0.000
+
+Working set from Process.WorkingSet64 about 5.65 seconds after launch.
+CPU from the change in TotalProcessorTime during seconds 2.45 to 5.65,
+divided by elapsed time and logical processor count. A reported zero can
+mean that work was below timer resolution. The music test plays Marea azul
+muted with the spectrum visible. The tests exclude external processes,
+video decoding, user libraries, download jobs and the optional Explorer helper.
+These are short local measurements. Results will vary by PC and workload.
+
+The new executable is larger than the previous local build (24,735,744 bytes).
+The GitHub runner builds the public binaries from the tag. Their sizes and
+hashes may differ. Use SHA256SUMS.txt on the release page for verification.
