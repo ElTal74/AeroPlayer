@@ -1,6 +1,6 @@
 [package]
 name = "aero-player"
-version = "2.0.0-alpha.3"
+version = "2.0.0-alpha.4"
 edition = "2024"
 authors = ["David Seva Gonzalvez (ElTal74)"]
 license = "GPL-3.0-or-later"
@@ -8,6 +8,13 @@ homepage = "https://eltal74.github.io/AeroPlayer/"
 default-run = "aero-player"
 
 [dependencies]
+semver="1"
+sevenz-rust2={version="0.28",features=["deflate"]}
+rars={version="0.13.4",default-features=false,features=["encryption","cjk-names"]}
+lzma-rust2="0.26"
+cab="0.6"
+librqbit={version="9.1.0",default-features=false,features=["rust-tls","disable-upload"]}
+bytes = "1"
 iced = { version = "0.14", features = ["tokio","canvas","image-without-codecs","svg","advanced"] }
 image = { version="0.25", default-features=false, features=["jpeg","png","gif","bmp","webp","ico","tiff"] }
 rodio = { version = "0.22", default-features=false, features=["playback","mp3","mp4","wav","flac","vorbis","symphonia-mkv"] }
@@ -40,6 +47,7 @@ sha2 = "0.10.9"
 debug = 0
 
 [patch.crates-io]
+iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
 
 [profile.release]
@@ -57,6 +65,9 @@ embed-resource = "3"
 image = { version = "0.25", default-features = false, features = ["ico","png"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = {version="0.62",features=["Win32_Foundation","Win32_System_Com","Win32_System_Variant","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_System_Threading","Win32_System_Ole","Win32_UI_Accessibility","Storage","Storage_Streams","Foundation","Data_Pdf","Graphics_Imaging","Media_Ocr","Globalization","Win32_System_WinRT"]}
+winreg="0.56"
+self-replace="1.5"
 raw-window-handle = "0.6"
 window-vibrancy = "0.6"
 windows-sys = {version="0.61", features=["Win32_Foundation","Win32_Graphics_Dwm","Win32_UI_Controls"]}

@@ -79,7 +79,7 @@ pub fn status() -> String {
 
 // Only request known HTTPS assets. Verify GitHub's published digest before opening a ZIP
 // or replacing any file. User-supplied media URLs never reach this installer.
-async fn fetch(link: &str, file: &Path, limit: u64) -> Result<()> {
+pub async fn fetch(link: &str, file: &Path, limit: u64) -> Result<()> {
     let curl = if cfg!(windows) {
         PathBuf::from(env::var_os("SystemRoot").context("No se encontró Windows")?)
             .join("System32/curl.exe")
@@ -130,7 +130,7 @@ async fn fetch(link: &str, file: &Path, limit: u64) -> Result<()> {
     Ok(())
 }
 
-fn verify(path: &Path, expected: &str) -> Result<()> {
+pub fn verify(path: &Path, expected: &str) -> Result<()> {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     std::io::copy(&mut fs::File::open(path)?, &mut hash)?;

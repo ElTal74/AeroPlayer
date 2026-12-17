@@ -109,7 +109,7 @@ impl Mark {
             self.points.clone()
         }
     }
-    pub fn render(&self, im: &mut RgbaImage) {
+    pub fn render(&self, im: &mut RgbaImage) -> Touched {
         let (w, h) = (im.width() as i32, im.height() as i32);
         let r = (self.radius * w as f32).round().clamp(1., 250.) as i32;
         let color = Rgba([
@@ -118,10 +118,21 @@ impl Mark {
             self.color as u8,
             255,
         ]);
+        let mut rows = vec![(usize::MAX, 0); h as usize];
         let mut stamp = |x: i32, y: i32| {
             for j in (y - r).max(0)..=(y + r).min(h - 1) {
                 let half = (((r * r - (j - y) * (j - y)) as f32).sqrt()) as i32;
-                for i in (x - half).max(0)..=(x + half).min(w - 1) {
+                let left = (x - half).max(0);
+                let right = (x + half).min(w - 1);
+                if left > right {
+                    continue;
+                }
+                let range = &mut rows[j as usize];
+                range.0 = range.0.min(((j as usize * w as usize) + left as usize) * 4);
+                range.1 = range
+                    .1
+                    .max(((j as usize * w as usize) + right as usize + 1) * 4);
+                for i in left..=right {
                     im.put_pixel(i as u32, j as u32, color)
                 }
             }
@@ -138,6 +149,55 @@ impl Mark {
                 stamp((a + (x - a) * v) as i32, (b + (y - b) * v) as i32)
             }
             prev = Some((x, y))
+        }
+        Touched(rows)
+    }
+}
+
+pub struct Touched(Vec<(usize, usize)>);
+pub struct Undo {
+    spans: Vec<(usize, usize)>,
+    data: Vec<u8>,
+}
+impl Touched {
+    pub fn original(self, before: &RgbaImage, after: &RgbaImage) -> Undo {
+        let mut spans = vec![];
+        let mut data = vec![];
+        let a = before.as_raw();
+        let b = after.as_raw();
+        for (start, end) in self.0 {
+            if end <= start {
+                continue;
+            }
+            // Keep separate runs for the two vertical sides of a rectangle.
+            let mut cursor = start;
+            while cursor < end {
+                if a[cursor..cursor + 4] == b[cursor..cursor + 4] {
+                    cursor += 4;
+                    continue;
+                }
+                let first = cursor;
+                cursor += 4;
+                while cursor < end && a[cursor..cursor + 4] != b[cursor..cursor + 4] {
+                    cursor += 4
+                }
+                spans.push((first, cursor - first));
+                data.extend_from_slice(&a[first..cursor]);
+            }
+        }
+        Undo { spans, data }
+    }
+}
+impl Undo {
+    pub fn bytes(&self) -> usize {
+        self.data.capacity() + self.spans.capacity() * std::mem::size_of::<(usize, usize)>()
+    }
+    pub fn restore(self, image: &mut RgbaImage) {
+        let mut offset = 0;
+        for (start, len) in self.spans {
+            image.as_flat_samples_mut().samples[start..start + len]
+                .copy_from_slice(&self.data[offset..offset + len]);
+            offset += len;
         }
     }
 }

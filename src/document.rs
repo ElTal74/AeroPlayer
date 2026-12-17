@@ -17,6 +17,9 @@ pub struct Document {
     pub item: Item,
     pub pixels: Option<Arc<image::RgbaImage>>,
     pub text: String,
+    pub page: u32,
+    pub pages: u32,
+    pub torrent: Option<[u8; 32]>,
 }
 fn office(p: &Path) -> Result<String> {
     let mut archive = zip::ZipArchive::new(File::open(p)?)?;
@@ -71,13 +74,30 @@ fn office(p: &Path) -> Result<String> {
     Ok(text)
 }
 pub fn read(p: &Path) -> Result<Document> {
+    read_page(p, 0)
+}
+pub fn read_page(p: &Path, page: u32) -> Result<Document> {
     let item = Item::read(p, false);
     let mut doc = Document {
         item,
+        torrent: None,
+        page,
+        pages: 1,
         pixels: None,
         text: String::new(),
     };
     match doc.item.kind {
+        Kind::Torrent => {
+            let (list, hash) = crate::torrent::inspect(p)?;
+            doc.text = list;
+            doc.torrent = Some(hash)
+        }
+        #[cfg(windows)]
+        Kind::Photo if matches!(ext(p).as_str(), "pdf" | "avif" | "heic" | "heif") => {
+            let (image, count) = crate::winmedia::pixels(p, page)?;
+            doc.pixels = Some(Arc::new(image));
+            doc.pages = count;
+        }
         Kind::Photo => {
             let reader = image::ImageReader::open(p)?.with_guessed_format()?;
             let (w, h) = reader.into_dimensions()?;
@@ -87,7 +107,15 @@ pub fn read(p: &Path) -> Result<Document> {
             );
             doc.pixels = Some(Arc::new(image::open(p)?.into_rgba8()));
         }
-        Kind::Archive => doc.text = jobs::contents(p)?,
+        Kind::Archive => {
+            doc.text = match jobs::contents(p) {
+                Ok(s) => s,
+                Err(e) if matches!(ext(p).as_str(), "rar" | "7z") => format!(
+                    "No se pudo leer el índice. Si está cifrado, introduce la contraseña antes de extraer.\n{e}"
+                ),
+                Err(e) => return Err(e),
+            }
+        }
         Kind::Text if matches!(ext(p).as_str(), "docx" | "odt" | "pptx") => doc.text = office(p)?,
         Kind::Book if ext(p) != "csv" => {
             ensure!(doc.item.size < 32_000_000, "Hoja demasiado grande");

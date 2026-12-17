@@ -1,3 +1,5 @@
+#[path = "archive.rs"]
+mod archive;
 use crate::{
     audio::process,
     model::{Kind, ext, title},
@@ -20,15 +22,22 @@ pub enum Job {
     Zip(Vec<PathBuf>, String),
     Tar(Vec<PathBuf>),
     Extract(PathBuf, String),
+    Selected(PathBuf, String, String),
+    Seven(Vec<PathBuf>, String),
+    TarXz(Vec<PathBuf>),
+    Torrent(PathBuf, String, [u8; 32]),
     Download(String, String, u16),
 }
 impl Job {
     pub fn label(&self) -> String {
         match self {
+            Self::Torrent(p, _, _) => format!("BitTorrent · {}", title(p)),
             Self::Convert(p, f, _) => format!("{}  →  {}", title(p), f),
             Self::Zip(p, _) => format!("Comprimir {} archivos en ZIP", p.len()),
             Self::Tar(p) => format!("Comprimir {} archivos en TAR.GZ", p.len()),
-            Self::Extract(p, _) => format!("Extraer {}", title(p)),
+            Self::Seven(p, _) => format!("Comprimir {} archivos en 7Z", p.len()),
+            Self::TarXz(p) => format!("Comprimir {} archivos en TAR.XZ", p.len()),
+            Self::Extract(p, _) | Self::Selected(p, _, _) => format!("Extraer {}", title(p)),
             Self::Download(_, f, _) => format!("Descargar {f}"),
         }
     }
@@ -36,14 +45,15 @@ impl Job {
 #[derive(Clone, Debug, Default)]
 pub struct Progress {
     pub cancel: Arc<AtomicBool>,
+    pub paused: Arc<AtomicBool>,
     pub percent: Arc<AtomicU64>,
 }
 impl Progress {
-    fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         ensure!(!self.cancel.load(Ordering::Relaxed), "Operación cancelada");
         Ok(())
     }
-    fn set(&self, n: u64, total: u64) {
+    pub(crate) fn set(&self, n: u64, total: u64) {
         if let Some(value) = n.saturating_mul(100).checked_div(total) {
             self.percent.store(value.min(100), Ordering::Relaxed)
         }
@@ -134,9 +144,17 @@ fn copy<R: Read, W: Write>(mut r: R, mut w: W, max: u64, progress: &Progress) ->
     }
     Ok(len)
 }
+struct CancelReader<'a>(File, &'a Progress);
+impl Read for CancelReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.1.check().map_err(io::Error::other)?;
+        self.0.read(buf)
+    }
+}
 fn pack(
     paths: &[PathBuf],
-    password: Option<&str>,
+    format: &str,
+    pass: &str,
     out: &Path,
     progress: &Progress,
 ) -> Result<PathBuf> {
@@ -154,6 +172,7 @@ fn pack(
                     .to_string_lossy()
                     .replace('\\', "/");
                 safe_member(&name)?;
+                ensure!(files.len() < MAX_ENTRIES, "Demasiados archivos");
                 files.push((e.into_path(), name));
             }
         }
@@ -169,13 +188,9 @@ fn pack(
             "Hay archivos con el mismo nombre"
         )
     }
-    let name = format!(
-        "{}.{}",
-        title(&paths[0]),
-        if password.is_some() { "zip" } else { "tar.gz" }
-    );
+    let name = format!("{}.{}", title(&paths[0]), format);
     save_new(out, &name, |f| {
-        if let Some(pass) = password {
+        if format == "zip" {
             let mut zip = zip::ZipWriter::new(f);
             for (idx, (p, name)) in files.iter().enumerate() {
                 progress.check()?;
@@ -189,23 +204,62 @@ fn pack(
             }
             zip.finish()?;
         } else {
-            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-                f,
-                flate2::Compression::default(),
-            ));
-            for (idx, (p, name)) in files.iter().enumerate() {
-                progress.check()?;
-                tar.append_path_with_name(p, name)?;
-                progress.set((idx + 1) as u64, files.len() as u64);
+            if format == "7z" {
+                use sevenz_rust2::{
+                    ArchiveEntry, ArchiveWriter,
+                    encoder_options::{AesEncoderOptions, Lzma2Options},
+                };
+                let mut writer = ArchiveWriter::new(f)?;
+                writer.set_encrypt_header(false);
+                for (idx, (p, name)) in files.iter().enumerate() {
+                    if !pass.is_empty() {
+                        writer.set_content_methods(vec![
+                            AesEncoderOptions::new(pass.into()).into(),
+                            Lzma2Options::default().into(),
+                        ]);
+                    }
+                    writer.push_archive_entry(
+                        ArchiveEntry::new_file(name),
+                        Some(CancelReader(File::open(p)?, progress)),
+                    )?;
+                    progress.set((idx + 1) as u64, files.len() as u64);
+                }
+                writer.finish()?;
+            } else {
+                let append = |w: &mut dyn Write| -> Result<()> {
+                    let mut tar = tar::Builder::new(w);
+                    for (idx, (p, name)) in files.iter().enumerate() {
+                        let file = File::open(p)?;
+                        let mut h = tar::Header::new_gnu();
+                        h.set_metadata(&file.metadata()?);
+                        h.set_entry_type(tar::EntryType::Regular);
+                        tar.append_data(&mut h, name, CancelReader(file, progress))?;
+                        progress.set((idx + 1) as u64, files.len() as u64);
+                    }
+                    tar.finish()?;
+                    Ok(())
+                };
+                if format == "tar.xz" {
+                    let mut encoder =
+                        lzma_rust2::XzWriter::new(f, lzma_rust2::XzOptions::with_preset(3))?;
+                    append(&mut encoder)?;
+                    encoder.finish()?;
+                } else {
+                    let mut encoder =
+                        flate2::write::GzEncoder::new(f, flate2::Compression::default());
+                    append(&mut encoder)?;
+                    encoder.finish()?;
+                }
             }
-            tar.into_inner()?.finish()?;
         }
         progress.check()
     })
 }
 fn tar_input(p: &Path) -> Result<Box<dyn Read>> {
     let file = File::open(p)?;
-    if ext(p) == "tar" {
+    if matches!(ext(p).as_str(), "xz" | "txz") {
+        Ok(Box::new(lzma_rust2::XzReader::new(file, true)))
+    } else if ext(p) == "tar" {
         Ok(Box::new(file))
     } else {
         Ok(Box::new(flate2::read::GzDecoder::new(file)))
@@ -220,6 +274,13 @@ pub fn contents(p: &Path) -> Result<String> {
             lines.push(name.to_string())
         }
     } else {
+        if !archive::tar_like(p) {
+            archive::walk(p, "", true, &Progress::default(), |name, _, _, _| {
+                lines.push(name.to_owned());
+                Ok(())
+            })?;
+            return Ok(lines.join("\n"));
+        }
         for entry in tar::Archive::new(tar_input(p)?.take(MAX))
             .entries()?
             .take(MAX_ENTRIES)
@@ -229,19 +290,34 @@ pub fn contents(p: &Path) -> Result<String> {
     }
     Ok(lines.join("\n"))
 }
-fn extract(p: &Path, pass: &str, out: &Path, progress: &Progress) -> Result<PathBuf> {
+fn extract(p: &Path, pass: &str, only: &str, out: &Path, progress: &Progress) -> Result<PathBuf> {
     let temp = tempfile::tempdir_in(out)?;
     let mut left = MAX;
+    let mut matched = false;
     let mut unpack = |name: &str, dir: bool, size: u64, input: &mut dyn Read| -> Result<()> {
         progress.check()?;
         let dest = temp.path().join(safe_member(name)?);
+        if !only.is_empty()
+            && name != only
+            && !name.strip_prefix(only).is_some_and(|s| s.starts_with('/'))
+        {
+            // Drain solid blocks without writing to disk.
+            if ext(p) == "7z" {
+                copy(input, io::sink(), size, progress)?;
+            }
+            return Ok(());
+        }
+        matched = true;
         if dir {
             fs::create_dir_all(dest)?
         } else {
+            let stream =
+                size == u64::MAX && matches!(ext(p).as_str(), "gz" | "xz") && !archive::tar_like(p);
+            let size = if stream { left } else { size };
             ensure!(size <= left, "La extracción supera los 8 GB");
             fs::create_dir_all(dest.parent().context("Directorio no válido")?)?;
             let n = copy(input, File::create_new(dest)?, size, progress)?;
-            ensure!(n == size, "Archivo incompleto");
+            ensure!(stream || n == size, "Archivo incompleto");
             left -= n;
         }
         Ok(())
@@ -266,6 +342,8 @@ fn extract(p: &Path, pass: &str, out: &Path, progress: &Progress) -> Result<Path
             let name = file.name().to_owned();
             unpack(&name, file.is_dir(), file.size(), &mut file)?;
         }
+    } else if !archive::tar_like(p) {
+        archive::walk(p, pass, false, progress, &mut unpack)?;
     } else {
         for (i, e) in tar::Archive::new(tar_input(p)?.take(MAX))
             .entries()?
@@ -280,6 +358,10 @@ fn extract(p: &Path, pass: &str, out: &Path, progress: &Progress) -> Result<Path
         }
     }
     progress.check()?;
+    ensure!(
+        matched || only.is_empty(),
+        "No se encontró esa ruta en el archivo"
+    );
     let output = out.join(format!("{} - extraído", title(p)));
     ensure!(!output.try_exists()?, "Ya existe la carpeta de extracción");
     fs::rename(temp.path(), &output)?;
@@ -384,6 +466,9 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
     let tmp =
         tempfile::tempdir_in(&dest).context("No se puede escribir en la carpeta de destino")?;
     let (path, name) = match job {
+        Job::Torrent(p, input, hash) => {
+            return crate::torrent::download(&p, &dest, &input, hash, &progress).await;
+        }
         Job::Convert(p, fmt, trim) => {
             let format = fmt.to_lowercase();
             let name = format!("{}.{}", title(&p), format);
@@ -392,6 +477,13 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
             if Kind::from(&p) == Kind::Photo && FORMATS[10..].contains(&fmt.as_str()) {
                 let target = target.clone();
                 tokio::task::spawn_blocking(move || -> Result<()> {
+                    #[cfg(windows)]
+                    let im = if matches!(ext(&p).as_str(), "avif" | "heic" | "heif" | "pdf") {
+                        image::DynamicImage::ImageRgba8(crate::winmedia::pixels(&p, 0)?.0)
+                    } else {
+                        image::open(p)?
+                    };
+                    #[cfg(not(windows))]
                     let im = image::open(p)?;
                     if format == "jpg" {
                         im.into_rgb8().save(target)?
@@ -568,9 +660,12 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
         }
         other => {
             return tokio::task::spawn_blocking(move || match other {
-                Job::Zip(p, pwd) => pack(&p, Some(&pwd), &dest, &progress),
-                Job::Tar(p) => pack(&p, None, &dest, &progress),
-                Job::Extract(p, pwd) => extract(&p, &pwd, &dest, &progress),
+                Job::Zip(p, pwd) => pack(&p, "zip", &pwd, &dest, &progress),
+                Job::Tar(p) => pack(&p, "tar.gz", "", &dest, &progress),
+                Job::Seven(p, pwd) => pack(&p, "7z", &pwd, &dest, &progress),
+                Job::TarXz(p) => pack(&p, "tar.xz", "", &dest, &progress),
+                Job::Selected(p, pwd, only) => extract(&p, &pwd, &only, &dest, &progress),
+                Job::Extract(p, pwd) => extract(&p, &pwd, "", &dest, &progress),
                 _ => bail!("Tarea desconocida"),
             })
             .await?;

@@ -66,6 +66,42 @@ pub fn install(src: &Path, dir: &Path, skin: usize, variant: usize) -> Result<Pa
     }
     Ok(app)
 }
+pub fn previous(dir: &Path) -> bool {
+    let Ok(data) = std::fs::read(dir.join("aero-theme.json")) else {
+        return false;
+    };
+    serde_json::from_slice::<(usize, usize)>(&data).is_ok()
+        && std::fs::read(dir.join("AERO-LICENSE.txt"))
+            .is_ok_and(|v| v == include_bytes!("../LICENSE"))
+        && dir
+            .join("AERO Player.exe")
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file())
+        && !dir.join("portable.flag").exists()
+}
+pub fn upgrade(src: &Path, dir: &Path) -> Result<PathBuf> {
+    ensure!(previous(dir), "La instalación ya no está disponible.");
+    let app = dir.join("AERO Player.exe");
+    ensure!(src != app, "Abre setup.exe desde otra carpeta.");
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut std::fs::File::open(src)?, temp.as_file_mut())?;
+    temp.as_file_mut().sync_all()?;
+    let backup = dir.join(format!(
+        "AERO-{}.bak",
+        chrono::Local::now().format("%Y%m%d-%H%M%S")
+    ));
+    ensure!(
+        !backup.try_exists()?,
+        "Reintenta la actualización en un momento."
+    );
+    std::fs::rename(&app, &backup).context("Cierra la versión anterior antes de actualizarla")?;
+    if let Err(e) = temp.persist_noclobber(&app) {
+        std::fs::rename(backup, &app).context("No se pudo restaurar la copia de seguridad")?;
+        return Err(e.into());
+    }
+    let _ = std::fs::remove_file(backup);
+    Ok(app)
+}
 pub fn defaults(prefs: &mut model::Settings) {
     let load = || -> Option<(usize, usize)> {
         let p = std::env::current_exe()
@@ -96,7 +132,7 @@ impl App {
             .align_y(Center),
             line(i)
         ]
-        .spacing(20);
+        .spacing(14);
         if let Some(p) = &self.installed {
             b = b
                 .push(text("Instalación completada").size(30).font(BOLD))
@@ -118,7 +154,7 @@ impl App {
             }
             let preview = container(
                 row![
-                    iced::widget::image(self.covers[self.prefs.skin].clone())
+                    iced::widget::image(self.cover(self.prefs.skin))
                         .width(96)
                         .height(96)
                         .border_radius(i.radius),
@@ -144,8 +180,13 @@ impl App {
             )
             .padding(18)
             .style(move |_| i.panel());
-            b=b.push(text("Elige tu estilo").font(BOLD).size(30)).push(choices).push(preview).push(line(i)).push(i.small("Se instalará solo para este usuario. No se cambiarán las asociaciones de archivos.")).push(row![text(short(&self.location.display().to_string(),56)).size(14),h(),i.btn("folder","Cambiar",Msg::Location,Mode::Soft)].align_y(Center)).push(row![h(),i.btn("download",if self.installing{"Instalando…"}else{"Instalar AERO Player"},Msg::Install,Mode::Solid)]);
+            b=b.push(text("Elige tu estilo").font(BOLD).size(30)).push(choices).push(preview).push(self.replace_existing.then(||i.small("Se conservarán el tema y los datos de tu instalación actual."))).push(line(i)).push(i.small("Solo para tu cuenta. Puedes elegir las aplicaciones predeterminadas en Windows.")).push(iced::widget::toggler(self.associations).label("Añadir a Abrir con y al menú contextual").on_toggle(|_|Msg::Toggle("associations"))).push(iced::widget::toggler(self.hotkeys).label("Iniciar Vista rápida con Windows · Espacio en el Explorador").on_toggle(|_|Msg::Toggle("keys"))).push(row![text(short(&self.location.display().to_string(),56)).size(14),h(),i.btn("folder","Cambiar",Msg::Location,Mode::Soft)].align_y(Center)).push(row![h(),i.btn("download",if self.installing{"Instalando…"}else if self.replace_existing{"Actualizar AERO Player"}else{"Instalar AERO Player"},Msg::Install,Mode::Solid)]);
         }
-        center(container(b).max_width(720).padding(34).width(Fill)).into()
+        iced::widget::scrollable(
+            center(container(b).max_width(720).padding(34).width(Fill))
+                .height(self.size.height.max(680.)),
+        )
+        .height(Fill)
+        .into()
     }
 }

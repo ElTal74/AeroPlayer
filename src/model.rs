@@ -29,6 +29,7 @@ pub enum Kind {
     Text,
     Book,
     Archive,
+    Torrent,
     Folder,
     #[default]
     Other,
@@ -47,7 +48,12 @@ impl Kind {
             | "json" | "log" | "ass" | "srt" | "lrc" | "ini" | "cpp" | "h" | "docx" | "odt"
             | "rtf" | "pptx" => Self::Text,
             "csv" | "xls" | "xlsx" | "ods" | "xlsb" => Self::Book,
-            "zip" | "tar" | "gz" | "tgz" => Self::Archive,
+            "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "txz" | "xz" | "cab" | "iso" => {
+                Self::Archive
+            }
+            #[cfg(windows)]
+            "pdf" | "heic" | "heif" | "avif" => Self::Photo,
+            "torrent" => Self::Torrent,
             _ => Self::Other,
         }
     }
@@ -61,6 +67,7 @@ impl Kind {
             Self::Photo => "photo",
             Self::Folder => "folder",
             Self::Archive => "zip",
+            Self::Torrent => "download",
             Self::Book => "table",
             _ => "file",
         }
@@ -110,7 +117,11 @@ pub fn session(i: usize) -> PathBuf {
     PathBuf::from(format!("aero-sessions/{i}.aero"))
 }
 pub fn demo(p: &Path) -> Option<usize> {
-    (0..SESSIONS.len()).find(|&i| p == session(i))
+    if p.parent()? != Path::new("aero-sessions") {
+        return None;
+    }
+    let i = p.file_stem()?.to_str()?.parse::<usize>().ok()?;
+    (i < SESSIONS.len() && p == session(i)).then_some(i)
 }
 pub fn title(p: &Path) -> String {
     demo(p).map_or_else(
@@ -205,6 +216,14 @@ pub struct Settings {
     pub opacity: f32,
     pub speed: f32,
     pub show_art: bool,
+    pub greeting: String,
+    pub show_date: bool,
+    pub shortcuts: bool,
+    pub show_recent: bool,
+    pub compact: bool,
+    pub updates: bool,
+    pub torrents: bool,
+    pub quality: usize,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -231,6 +250,14 @@ impl Default for Settings {
             opacity: 0.62,
             speed: 1.,
             show_art: true,
+            greeting: String::new(),
+            show_date: true,
+            shortcuts: true,
+            show_recent: true,
+            compact: false,
+            updates: true,
+            torrents: true,
+            quality: 1,
         }
     }
 }
@@ -249,6 +276,9 @@ impl Settings {
         }
         let mut s: Self = serde_json::from_slice(&fs::read(file)?)?;
         s.skin = s.skin.min(2);
+        s.visual = s.visual.min(2);
+        s.quality = s.quality.min(2);
+        s.opacity = s.opacity.clamp(0.1, 1.0);
         s.volume = s.volume.clamp(0., 1.);
         s.speed = s.speed.clamp(0.5, 2.);
         Ok(s)
@@ -292,54 +322,72 @@ pub fn library(
     db.execute_batch("CREATE TABLE IF NOT EXISTS items (path TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(title,artist,album,path,tokenize='unicode61 remove_diacritics 2');")?;
     if scan {
-        let old = {
-            let mut st = db.prepare("SELECT data FROM items")?;
-            st.query_map([], |r| r.get::<_, String>(0))?
-                .flatten()
-                .filter_map(|s| serde_json::from_str::<Item>(&s).ok())
-                .map(|i| (i.path.clone(), i))
-                .collect::<BTreeMap<_, _>>()
-        };
+        // Keep only a small batch of tags in RAM. The temporary SQLite table
+        // tracks duplicate/vanished paths, including overlapping source folders.
+        use rusqlite::OptionalExtension;
         let stopped = || cancel.load(std::sync::atomic::Ordering::Relaxed);
-        let files = folders
+        let mut files = folders
             .iter()
             .flat_map(|p| walkdir::WalkDir::new(p).follow_links(false))
             .take_while(|_| !stopped())
             .flatten()
             .filter(|e| e.file_type().is_file() && Kind::from(e.path()).media())
-            .map(|e| e.into_path())
-            .collect::<std::collections::BTreeSet<_>>();
-        let items: Vec<_> = files
-            .par_iter()
-            .filter_map(|p| {
-                if stopped() {
-                    return None;
-                }
-                let i = Item::read(p, false);
-                if let Some(prev) = old.get(p)
-                    && prev.modified == i.modified
-                    && prev.size == i.size
-                {
-                    return Some(prev.clone());
-                }
-                Some(Item::read(p, true))
-            })
-            .collect();
-        anyhow::ensure!(!stopped(), "Escaneo cancelado");
+            .map(|e| e.into_path());
         let tx = db.transaction()?;
-        tx.execute_batch("DELETE FROM items;DELETE FROM search;")?;
-        for i in items {
-            anyhow::ensure!(!stopped(), "Escaneo cancelado");
-            let path = i.path.to_string_lossy();
-            tx.execute(
-                "INSERT INTO items VALUES (?1,?2)",
-                params![path, serde_json::to_string(&i)?],
-            )?;
-            tx.execute(
-                "INSERT INTO search VALUES (?1,?2,?3,?4)",
-                params![i.title, i.artist, i.album, path],
-            )?;
+        tx.execute_batch("CREATE TEMP TABLE seen(path TEXT PRIMARY KEY) WITHOUT ROWID;")?;
+        let mut changed = false;
+        {
+            let mut seen = tx.prepare("INSERT OR IGNORE INTO seen VALUES(?1)")?;
+            let mut previous = tx.prepare("SELECT data FROM items WHERE path=?1")?;
+            let mut save = tx.prepare("INSERT OR REPLACE INTO items VALUES(?1,?2)")?;
+            loop {
+                let batch = files.by_ref().take(128).collect::<Vec<_>>();
+                if batch.is_empty() {
+                    break;
+                }
+                let mut refresh = vec![];
+                for p in batch {
+                    anyhow::ensure!(!stopped(), "Escaneo cancelado");
+                    let path = p.to_string_lossy();
+                    if seen.execute([&path])? == 0 {
+                        continue;
+                    }
+                    let cached = previous
+                        .query_row([&path], |r| r.get::<_, String>(0))
+                        .optional()?
+                        .and_then(|v| serde_json::from_str::<Item>(&v).ok());
+                    if let Some(old) = cached {
+                        let current = Item::read(&p, false);
+                        if old.modified == current.modified && old.size == current.size {
+                            continue;
+                        }
+                    }
+                    refresh.push(p)
+                }
+                let updated = refresh
+                    .par_iter()
+                    .filter(|_| !stopped())
+                    .map(|p| Item::read(p, true))
+                    .collect::<Vec<_>>();
+                for i in updated {
+                    save.execute(params![
+                        i.path.to_string_lossy(),
+                        serde_json::to_string(&i)?
+                    ])?;
+                    changed = true;
+                }
+            }
         }
+        anyhow::ensure!(!stopped(), "Escaneo cancelado");
+        let removed = tx.execute(
+            "DELETE FROM items WHERE path NOT IN (SELECT path FROM seen)",
+            [],
+        )?;
+        if changed || removed != 0 {
+            tx.execute_batch("DELETE FROM search;
+                INSERT INTO search(title,artist,album,path) SELECT json_extract(data,'$.title'),json_extract(data,'$.artist'),json_extract(data,'$.album'),path FROM items;")?;
+        }
+        anyhow::ensure!(!stopped(), "Escaneo cancelado");
         tx.commit()?;
     }
     let expr = query
@@ -360,4 +408,24 @@ pub fn list_dir(dir: &Path) -> Result<Vec<Item>> {
         .collect();
     v.sort_by_cached_key(|i| (i.kind != Kind::Folder, fold(&i.title)));
     Ok(v)
+}
+pub fn sibling(current: &Path, offset: i32) -> Option<PathBuf> {
+    let mut list = std::fs::read_dir(current.parent()?)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            Kind::from(p) != Kind::Other
+                && !matches!(ext(p).as_str(), "m3u8" | "m3u")
+                && p.is_file()
+        })
+        .collect::<Vec<_>>();
+    list.sort_by_cached_key(|p| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+    });
+    let index = list.iter().position(|p| p == current)?;
+    Some(list[(index as i32 + offset).rem_euclid(list.len() as i32) as usize].clone())
 }

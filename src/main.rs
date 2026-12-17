@@ -5,6 +5,10 @@ mod desk;
 mod glass;
 mod paint;
 mod setup;
+#[cfg(windows)]
+mod shell;
+#[cfg(windows)]
+mod upgrade;
 mod views;
 use aero_player::{audio, document, jobs, model};
 mod style;
@@ -72,6 +76,15 @@ enum Msg {
     QueueIndex(usize),
     ListIndex(usize),
     Frame(Instant),
+    Preview(PathBuf),
+    Neighbour(i32),
+    Integration,
+    Defaults,
+    #[cfg(windows)]
+    AutoUpdate,
+    CheckUpdate,
+    #[cfg(windows)]
+    Updated(Result<String, String>),
     Install,
     Location,
     Located(PathBuf),
@@ -121,8 +134,14 @@ struct App {
     first: Option<Instant>,
     frames: usize,
     setup: bool,
+    quick_file: Option<PathBuf>,
+    associations: bool,
+    hotkeys: bool,
+    updating: bool,
+    update_message: String,
     location: PathBuf,
     installing: bool,
+    replace_existing: bool,
     installed: Option<PathBuf>,
     d: desk::Desk,
     root: PathBuf,
@@ -134,11 +153,12 @@ struct App {
     dark: bool,
     full: bool,
     maximized: bool,
+    minimized: bool,
     review: bool,
     gallery: bool,
     toast: Option<(String, Instant)>,
-    hero: Handle,
-    covers: Vec<Handle>,
+    hero: std::cell::OnceCell<Handle>,
+    covers: [std::cell::OnceCell<Handle>; 6],
     query: String,
     tab: usize,
     engine: Option<audio::Engine>,
@@ -167,6 +187,48 @@ fn win(f: fn(window::Id) -> Work) -> Work {
 static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 fn main() -> iced::Result {
     let _ = START.set(Instant::now());
+    // Windows-only, before any threads are started. The command-line option
+    // keeps the accelerated compositor available for demanding video workloads.
+    #[cfg(windows)]
+    if std::env::var_os("ICED_BACKEND").is_none() {
+        let gpu = std::env::args_os().any(|arg| arg == "--gpu")
+            || (!std::env::args_os().any(|arg| arg == "--review" || arg == "--setup")
+                && !setup::requested()
+                && model::Settings::load(&data_root(false)).is_ok_and(|s| s.quality == 2));
+        // SAFETY: this is the first operation in main that accesses the process
+        // environment and no worker has been started. Only this process is changed.
+        unsafe {
+            std::env::set_var(
+                "ICED_BACKEND",
+                if gpu {
+                    "wgpu,tiny-skia"
+                } else {
+                    "tiny-skia,wgpu"
+                },
+            )
+        };
+    }
+    #[cfg(windows)]
+    {
+        match std::env::args_os()
+            .nth(1)
+            .and_then(|s| s.into_string().ok())
+            .as_deref()
+        {
+            Some("--explorer") => {
+                let _ = shell::monitor();
+                return Ok(());
+            }
+            Some("--uninstall") if shell::installed() => {
+                if rfd::MessageDialog::new().set_title("AERO Player").set_description("¿Desinstalar AERO Player y quitar la integración con Windows? Se conservan tus archivos y preferencias.").set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes && let Err(e)=shell::uninstall(){
+                    rfd::MessageDialog::new().set_title("AERO Player").set_description(e.to_string()).show();
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+    let preview = std::env::args_os().any(|a| a == "--quick");
     iced::application(App::new, App::update, App::view)
         .title("AERO Player")
         .theme(App::theme)
@@ -182,7 +244,11 @@ fn main() -> iced::Result {
                 128,
             )
             .ok(),
-            size: Size::new(1220., 798.),
+            size: if preview {
+                Size::new(920., 640.)
+            } else {
+                Size::new(1220., 798.)
+            },
             min_size: Some(Size::new(840., 590.)),
             position: chrome::position(),
             transparent: true,
@@ -213,21 +279,6 @@ impl App {
         if !review && !setup && !root.join("settings.json").exists() {
             setup::defaults(&mut prefs)
         }
-        let pic = |im: image::RgbaImage| Handle::from_rgba(im.width(), im.height(), im.into_raw());
-        let hero = pic(
-            image::load_from_memory(include_bytes!("../assets/sunset.png"))
-                .unwrap_or_default()
-                .into_rgba8(),
-        );
-        let sheet =
-            image::load_from_memory(include_bytes!("../assets/covers.png")).unwrap_or_default();
-        let covers = (0..6)
-            .map(|i| {
-                pic(sheet
-                    .crop_imm(i % 3 * 512, i / 3 * 512, 512, 512)
-                    .into_rgba8())
-            })
-            .collect();
         if review {
             prefs.volume = 0.;
             prefs.tutorial = false
@@ -261,13 +312,28 @@ impl App {
         } else {
             Task::none()
         };
+        let quick = args.iter().any(|s| s == "--quick");
+        #[cfg(windows)]
+        let (associations, hotkeys) = if setup {
+            (true, true)
+        } else {
+            (shell::enabled(), shell::hotkeys())
+        };
+        #[cfg(not(windows))]
+        let (associations, hotkeys) = (false, false);
         let mut app = Self {
+            quick_file: None,
+            associations,
+            hotkeys,
+            updating: false,
+            update_message: String::new(),
             benchmark: review && args.iter().any(|a| a == "--bench"),
             first: None,
             frames: 0,
             setup,
             location: setup::folder().unwrap_or_default(),
             installing: false,
+            replace_existing: setup && setup::folder().is_some_and(|p| setup::previous(&p)),
             installed: None,
             d: desk::Desk::new(),
             root,
@@ -279,11 +345,12 @@ impl App {
             dark: false,
             full: false,
             maximized: false,
+            minimized: false,
             review,
             gallery: review && args.iter().any(|s| s == "--gallery"),
             toast: None,
-            hero,
-            covers,
+            hero: Default::default(),
+            covers: Default::default(),
             query: String::new(),
             tab: 0,
             engine: None,
@@ -310,20 +377,107 @@ impl App {
             app.start(0.);
             app.go(Player)
         }
-        let open = args
+        let file = args
             .iter()
+            .filter(|a| !a.to_string_lossy().starts_with("--"))
             .map(PathBuf::from)
-            .find(|p| p.exists())
-            .map_or_else(Task::none, |p| app.update(Msg::Open(p)));
-        let lib = if app.prefs.folders.is_empty() {
+            .find(|p| p.exists());
+        let open = file.map_or_else(Task::none, |p| {
+            if quick {
+                app.prefs.history = false;
+                app.prefs.remember = false;
+                app.update(Msg::Preview(p))
+            } else if args.iter().any(|a| a == "--zip" || a == "--extract") && !review && !setup {
+                app.desk(desk::Action::ShellJob(p, args.iter().any(|a| a == "--zip")))
+            } else if args.iter().any(|a| a == "--convert") {
+                app.desk(desk::Action::ToConvert(p))
+            } else {
+                if Kind::from(&p).media() {
+                    app.go(Player)
+                }
+                app.update(Msg::Open(p))
+            }
+        });
+        let lib = if quick || app.prefs.folders.is_empty() {
             Task::none()
         } else {
             app.scan(false)
         };
+        #[cfg(windows)]
+        let check = if !quick
+            && !review
+            && !setup
+            && app.prefs.updates
+            && shell::installed()
+            && std::fs::metadata(app.root.join("update-check"))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.elapsed().ok())
+                .is_none_or(|d| d.as_secs() >= 43200)
+        {
+            Task::perform(
+                async { tokio::time::sleep(Duration::from_secs(5)).await },
+                |_| Msg::AutoUpdate,
+            )
+        } else {
+            Task::none()
+        };
+        #[cfg(not(windows))]
+        let check = Task::none();
         (
             app,
-            Task::batch([init, open, lib, iced::system::theme().map(Msg::System)]),
+            Task::batch([
+                init,
+                open,
+                lib,
+                check,
+                iced::system::theme().map(Msg::System),
+            ]),
         )
+    }
+    fn picture(data: &[u8]) -> Handle {
+        let img = image::load_from_memory(data)
+            .unwrap_or_default()
+            .into_rgba8();
+        Handle::from_rgba(img.width(), img.height(), img.into_raw())
+    }
+    fn banner(&self) -> Handle {
+        self.hero
+            .get_or_init(|| {
+                let field =
+                    image::load_from_memory(include_bytes!(concat!(env!("OUT_DIR"), "/silk.png")))
+                        .expect("luminance")
+                        .into_luma8();
+                let accent = self.ink().accent;
+                let rgb = [accent.r, accent.g, accent.b];
+                let mut data = Vec::with_capacity(field.len() * 4);
+                for &v in field.as_raw() {
+                    for (j, base) in [15., 16., 20.].iter().enumerate() {
+                        let factor = 0.42 + rgb[j] * 0.55 + [0., 0.04, 0.11][j];
+                        data.push((base + factor * v as f32) as u8)
+                    }
+                    data.push(if self.prefs.skin == 1 {
+                        135u8.saturating_add(v)
+                    } else {
+                        255
+                    });
+                }
+                Handle::from_rgba(field.width(), field.height(), data)
+            })
+            .clone()
+    }
+    fn cover(&self, n: usize) -> Handle {
+        const DATA: [&[u8]; 6] = [
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-0.png")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-1.png")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-2.png")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-3.png")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-4.png")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/cover-5.png")),
+        ];
+        self.covers[n]
+            .get_or_init(|| Self::picture(DATA[n]))
+            .clone()
     }
     fn ink(&self) -> Ink {
         Ink::new(&self.prefs, self.dark)
@@ -332,13 +486,33 @@ impl App {
         self.ink().theme()
     }
     fn subscriptions(&self) -> Subscription<Msg> {
-        let fast = self.engine.is_some() && !self.paused && self.page == Player;
-        let interval = if fast {
+        let audio_visible = self.page == Player && !self.minimized && !self.paused;
+        let video = self
+            .current
+            .as_ref()
+            .is_some_and(|item| item.kind == Kind::Video);
+        let spectrum = audio_visible && !video && self.prefs.visual != 2;
+        if let Some(engine) = &self.engine {
+            engine.spectrum.store(spectrum, Ordering::Relaxed)
+        }
+        let interval = if audio_visible && self.engine.is_some() && video {
             16
-        } else if self.engine.is_some() {
-            125
-        } else {
+        } else if spectrum && self.engine.is_some() {
+            if self.prefs.motion {
+                [80, 33, 25][self.prefs.quality]
+            } else {
+                125
+            }
+        } else if self.engine.is_some() && !self.paused {
+            if self.minimized { 300 } else { 125 }
+        } else if self.d.active.is_some() || self.engine.is_some() || self.toast.is_some() {
             500
+        } else if self.show_stats() {
+            2000
+        } else if self.d.sleep.is_some() || self.d.dirty {
+            1000
+        } else {
+            0
         };
         Subscription::batch([
             if self.benchmark {
@@ -347,9 +521,38 @@ impl App {
                 Subscription::none()
             },
             iced::system::theme_changes().map(Msg::System),
-            iced::event::listen().map(Msg::Window),
-            iced::time::every(Duration::from_millis(interval)).map(|_| Msg::Tick),
+            iced::event::listen_with(|event, status, _| match event {
+                iced::Event::Window(
+                    window::Event::Opened { .. }
+                    | window::Event::Resized(_)
+                    | window::Event::CloseRequested
+                    | window::Event::Focused
+                    | window::Event::FileDropped(_),
+                ) => Some(Msg::Window(event)),
+                iced::Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if status == iced::event::Status::Ignored =>
+                {
+                    Some(Msg::Window(event))
+                }
+                _ => None,
+            }),
+            if interval == 0 {
+                Subscription::none()
+            } else {
+                iced::time::every(Duration::from_millis(interval)).map(|_| Msg::Tick)
+            },
         ])
+    }
+    fn show_stats(&self) -> bool {
+        self.prefs.stats && self.page == Home && !self.minimized && !self.setup
+    }
+    fn collect_stats(&mut self) {
+        if self.show_stats() && Instant::now() >= self.d.next_sample {
+            if let Some(stats) = self.d.monitor.sample() {
+                self.d.stats = stats
+            }
+            self.d.next_sample = Instant::now() + Duration::from_millis(1800);
+        }
     }
     fn go(&mut self, p: Page) {
         if p == Paint && self.d.canvas.width() == 1 {
@@ -391,7 +594,7 @@ impl App {
                 position: from,
                 ..Default::default()
             };
-            self.art = demo(&p).and_then(|i| self.covers.get(i).cloned());
+            self.art = demo(&p).map(|i| self.cover(i));
             self.lyrics.clear();
             self.current = Some(Item {
                 title: title(&p),
@@ -449,16 +652,99 @@ impl App {
                     |r| r.map_or(Msg::Dismiss, |f| Msg::Located(f.path().to_path_buf())),
                 );
             }
-            Msg::Located(p) => self.location = p,
+            Msg::Located(p) => {
+                self.replace_existing = setup::previous(&p);
+                self.location = p
+            }
+            Msg::Preview(p) => {
+                self.d.quick = true;
+                self.quick_file = Some(p.clone());
+                self.engine = None;
+                self.current = None;
+                self.d.request += 1;
+                self.d.busy = false;
+                self.d.doc = None;
+                self.d.display = None;
+                self.toast = None;
+                return self.update(Msg::Open(p));
+            }
+            Msg::Neighbour(offset) => {
+                if let Some(p) = self.quick_file.clone() {
+                    return Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || model::sibling(&p, offset))
+                                .await
+                                .ok()
+                                .flatten()
+                        },
+                        |v| v.map_or(Msg::Dismiss, Msg::Preview),
+                    );
+                }
+            }
+            Msg::Defaults => {
+                #[cfg(windows)]
+                if !self.review
+                    && let Err(e) = shell::defaults()
+                {
+                    self.note(e.to_string())
+                }
+            }
+            Msg::Integration =>
+            {
+                #[cfg(windows)]
+                if !self.setup && !self.review && shell::installed() {
+                    let result = std::env::current_exe()
+                        .map_err(anyhow::Error::from)
+                        .and_then(|exe| shell::configure(&exe, self.associations, self.hotkeys));
+                    self.note(result.map_or_else(
+                        |e| format!("{e:#}"),
+                        |_| "Preferencias del Explorador guardadas".into(),
+                    ));
+                }
+            }
+            #[cfg(windows)]
+            Msg::AutoUpdate => {
+                if self.prefs.updates {
+                    return self.update(Msg::CheckUpdate);
+                }
+            }
+            Msg::CheckUpdate => {
+                #[cfg(windows)]
+                if !self.updating && !self.setup && !self.review && shell::installed() {
+                    self.updating = true;
+                    self.update_message = "Buscando actualizaciones en GitHub…".into();
+                    return Task::perform(upgrade::check(), |r| {
+                        Msg::Updated(r.map_err(|e| format!("{e:#}")))
+                    });
+                }
+            }
+            #[cfg(windows)]
+            Msg::Updated(result) => {
+                self.updating = false;
+                if result.is_ok() {
+                    let _ = std::fs::create_dir_all(&self.root);
+                    let _ =
+                        std::fs::write(self.root.join("update-check"), env!("CARGO_PKG_VERSION"));
+                }
+                self.update_message = result.unwrap_or_else(|e| e);
+                if self.update_message.starts_with("Versión") || self.page == Settings {
+                    self.note(self.update_message.clone())
+                }
+            }
             Msg::Install => {
                 if self.setup && !self.installing && !self.review {
                     let dest = self.location.clone();
+                    let upgrade = self.replace_existing;
                     let (skin, v) = (self.prefs.skin, self.prefs.variant);
                     self.installing = true;
                     return Task::perform(
                         async move {
                             tokio::task::spawn_blocking(move || {
-                                setup::install(&std::env::current_exe()?, &dest, skin, v)
+                                if upgrade {
+                                    setup::upgrade(&std::env::current_exe()?, &dest)
+                                } else {
+                                    setup::install(&std::env::current_exe()?, &dest, skin, v)
+                                }
                             })
                             .await
                             .map_err(|e| e.to_string())
@@ -471,7 +757,13 @@ impl App {
             Msg::Installed(r) => {
                 self.installing = false;
                 match r {
-                    Ok(p) => self.installed = Some(p),
+                    Ok(p) => {
+                        #[cfg(windows)]
+                        if let Err(e) = shell::configure(&p, self.associations, self.hotkeys) {
+                            self.note(format!("Instalado. Error de integración · {e}"))
+                        }
+                        self.installed = Some(p)
+                    }
                     Err(e) => self.note(e),
                 }
             }
@@ -481,11 +773,17 @@ impl App {
             Msg::System(m) => self.dark = m == iced::theme::Mode::Dark,
             Msg::Window(iced::Event::Window(e)) => match e {
                 window::Event::CloseRequested => return self.update(Msg::Exit),
+                window::Event::Focused => self.minimized = false,
                 window::Event::Opened { size, .. } => {
+                    self.collect_stats();
                     self.size = size;
                     return chrome::material(self.prefs.skin == 1);
                 }
                 window::Event::Resized(size) => {
+                    self.minimized = size.width < 1. || size.height < 1.;
+                    if self.minimized {
+                        return Task::none();
+                    }
                     self.size = size;
                     return win(|id| window::is_maximized(id).map(Msg::Maximized));
                 }
@@ -504,6 +802,18 @@ impl App {
                 ..
             })) => {
                 use keyboard::{Key, key::Named};
+                if self.quick_file.is_some() {
+                    return match key.as_ref() {
+                        Key::Named(Named::Escape | Named::Space) => self.update(Msg::Exit),
+                        Key::Named(Named::ArrowRight | Named::ArrowDown) => {
+                            self.update(Msg::Neighbour(1))
+                        }
+                        Key::Named(Named::ArrowLeft | Named::ArrowUp) => {
+                            self.update(Msg::Neighbour(-1))
+                        }
+                        _ => Task::none(),
+                    };
+                }
                 let m = match key.as_ref() {
                     Key::Character("k") if modifiers.command() => Msg::Go(Search),
                     Key::Character("o") if modifiers.command() => Msg::Pick,
@@ -552,7 +862,10 @@ impl App {
             Msg::Expand => self.prefs.expanded = !self.prefs.expanded,
             Msg::Drag => return win(window::drag),
             Msg::Max => return win(window::toggle_maximize),
-            Msg::Min => return win(|id| window::minimize(id, true)),
+            Msg::Min => {
+                self.minimized = true;
+                return win(|id| window::minimize(id, true));
+            }
             Msg::Exit => {
                 if let Some((_, _, s)) = &self.d.active {
                     s.cancel.store(true, Ordering::Relaxed);
@@ -562,6 +875,9 @@ impl App {
                 }
                 if self.installing {
                     return Task::none();
+                }
+                if self.quick_file.is_some() {
+                    return iced::exit();
                 }
                 self.draft();
                 self.remember();
@@ -655,6 +971,9 @@ impl App {
                 );
             }
             Msg::Open(p) => {
+                if self.quick_file.is_some() && self.quick_file.as_ref() != Some(&p) {
+                    return self.update(Msg::Preview(p));
+                }
                 if p.is_dir() {
                     return self.desk(desk::Action::Browse(p));
                 }
@@ -755,17 +1074,27 @@ impl App {
             Msg::Repeat => self.repeat = !self.repeat,
             Msg::Visual => self.prefs.visual = (self.prefs.visual + 1) % 3,
             Msg::Skin(n) => {
+                self.hero.take();
                 self.prefs.skin = n;
                 self.prefs.variant = 0;
                 self.prefs.accent.clear();
                 return chrome::material(n == 1);
             }
             Msg::Variant(n) => {
+                self.hero.take();
                 self.prefs.variant = n;
                 self.prefs.accent.clear()
             }
             Msg::Toggle(k) => {
                 let b = match k {
+                    "date" => &mut self.prefs.show_date,
+                    "shortcuts" => &mut self.prefs.shortcuts,
+                    "recent" => &mut self.prefs.show_recent,
+                    "compact" => &mut self.prefs.compact,
+                    "torrents" => &mut self.prefs.torrents,
+                    "updates" => &mut self.prefs.updates,
+                    "associations" => &mut self.associations,
+                    "keys" => &mut self.hotkeys,
                     "art" => &mut self.prefs.show_art,
                     "sessions" => &mut self.prefs.sessions,
                     "stats" => &mut self.prefs.stats,
@@ -773,20 +1102,24 @@ impl App {
                     "history" => &mut self.prefs.history,
                     _ => &mut self.prefs.remember,
                 };
-                *b = !*b
+                *b = !*b;
+                if k == "torrents" && !self.prefs.torrents {
+                    self.d
+                        .jobs
+                        .retain(|(j, _)| !matches!(j, jobs::Job::Torrent(..)));
+                    if let Some((jobs::Job::Torrent(..), _, progress)) = &self.d.active {
+                        progress.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
             }
             Msg::Query(s) => self.query = s,
             Msg::Tab(i) => self.tab = i,
             Msg::Dismiss => {
                 self.toast = None;
-                self.d.quick = false
+                self.d.quick = self.quick_file.is_some()
             }
             Msg::Tick => {
-                if self.prefs.stats
-                    && let Ok(stats) = self.d.monitor.try_recv()
-                {
-                    self.d.stats = stats
-                }
+                self.collect_stats();
                 if self.d.last_draft.elapsed().as_secs() >= 60 {
                     self.draft()
                 }

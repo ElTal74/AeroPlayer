@@ -20,8 +20,8 @@ fn field() -> Handle {
     static FIELD: OnceLock<Handle> = OnceLock::new();
     FIELD
         .get_or_init(|| {
-            const W: u32 = 1440;
-            const H: u32 = 960;
+            const W: u32 = 900;
+            const H: u32 = 600;
             let mut pixels = vec![0; (W * H * 4) as usize];
             for i in 0..W {
                 let x = i as f32 / W as f32;

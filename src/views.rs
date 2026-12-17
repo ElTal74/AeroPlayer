@@ -769,7 +769,16 @@ impl App {
             .into();
         };
         let item = &doc.item;
-        let photo = item.kind == Kind::Photo;
+        if self.d.quick {
+            if let Some(a) = &self.d.display {
+                return w::image::viewer(a.clone())
+                    .width(Fill)
+                    .height(Fill)
+                    .max_scale(15.)
+                    .into();
+            }
+            return page(scrollable(text(&doc.text).size(15).font(Font::MONOSPACE)).height(Fill));
+        }
         let mut tools = row![
             i.ib("open", "Abrir otro archivo", Msg::Pick, false),
             tip(
@@ -785,6 +794,36 @@ impl App {
         .align_y(Center);
         let mut body: w::Column<'_, Msg> = column![].spacing(12);
         let content: El = if let Some(a) = &self.d.display {
+            if doc.pages > 1 {
+                body = body.push(
+                    row![
+                        i.ib(
+                            "back",
+                            "Página anterior",
+                            A::Sheet(doc.page.saturating_sub(1)).into(),
+                            false
+                        ),
+                        i.small(format!("Página {} de {}", doc.page + 1, doc.pages)),
+                        i.ib(
+                            "next",
+                            "Página siguiente",
+                            A::Sheet(doc.page + 1).into(),
+                            false
+                        )
+                    ]
+                    .align_y(Center)
+                    .spacing(10),
+                )
+            }
+            #[cfg(windows)]
+            {
+                tools = tools.push(i.ib(
+                    "file",
+                    "Reconocer texto del original con OCR",
+                    A::Ocr.into(),
+                    false,
+                ));
+            }
             for (action, name, ic) in [
                 ("rotate", "Girar", "repeat"),
                 ("flip", "Voltear", "convert"),
@@ -796,14 +835,15 @@ impl App {
             ] {
                 tools = tools.push(i.ib(ic, name, A::Image(action).into(), false))
             }
-            tools = tools
-                .push(i.ib(
+            if ext(&item.path) != "pdf" {
+                tools = tools.push(i.ib(
                     "convert",
                     "Convertir",
                     A::ToConvert(item.path.clone()).into(),
                     false,
-                ))
-                .push(i.btn("save", "Guardar PNG", A::Save("png").into(), Solid));
+                ));
+            }
+            tools = tools.push(i.btn("save", "Guardar PNG", A::Save("png").into(), Solid));
             w::image::viewer(a.clone())
                 .width(Fill)
                 .height(Fill)
@@ -834,24 +874,42 @@ impl App {
                 .on_action(|a| A::Edit(a).into())
                 .into()
         } else {
+            if item.kind == Kind::Torrent {
+                if self.prefs.torrents {
+                    tools = tools.push(i.btn(
+                        "download",
+                        "Iniciar descarga",
+                        A::Enqueue("torrent").into(),
+                        Solid,
+                    ));
+                    body=body.push(i.small("Al descargar, los pares y rastreadores pueden ver tu IP. Descarga solo contenido autorizado."))
+                    .push(field("Números de archivo separados por comas · en blanco para todos",&self.d.member,"member")).push(self.output())
+                } else {
+                    body = body.push(i.small("BitTorrent desactivado en Ajustes › Sistema."))
+                }
+            }
             if item.kind == Kind::Archive {
                 tools = tools
                     .push(
-                        field("Contraseña ZIP", &self.d.password, "pass")
+                        field("Contraseña", &self.d.password, "pass")
                             .secure(true)
                             .width(170),
                     )
                     .push(i.btn("folder", "Destino", A::Destination.into(), Soft))
                     .push(i.btn("download", "Extraer", A::Enqueue("extract").into(), Solid));
-                body = body.push(self.output())
+                body = body
+                    .push(field(
+                        "Ruta interna de archivo o carpeta · en blanco para extraer todo",
+                        &self.d.member,
+                        "member",
+                    ))
+                    .push(self.output())
             }
             scrollable(text(&doc.text).size(15).font(Font::MONOSPACE))
                 .height(Fill)
                 .into()
         };
-        if self.d.quick && photo {
-            return content;
-        }
+
         page(column![tools, line(i), body.push(content)].spacing(14))
     }
     fn paint_view(&self) -> El<'_> {
@@ -941,7 +999,7 @@ impl App {
         } else {
             b = b.push(tabs(
                 i,
-                &["Convertir", "Crear ZIP", "Crear TAR.GZ"],
+                &["Convertir", "ZIP", "TAR.GZ", "7Z", "TAR.XZ"],
                 self.tab,
             ));
             let mut inputs = column![].spacing(12);
@@ -966,7 +1024,7 @@ impl App {
             )
         }
         if zip {
-            if self.tab == 1 {
+            if matches!(self.tab, 1 | 3) {
                 b = b.push(
                     field("Contraseña opcional · AES-256", &self.d.password, "pass").secure(true),
                 )
@@ -1026,6 +1084,10 @@ impl App {
             ("zip", "Comprimir en ZIP")
         } else if self.tab == 2 {
             ("tar", "Comprimir en TAR.GZ")
+        } else if self.tab == 3 {
+            ("7z", "Comprimir en 7Z")
+        } else if self.tab == 4 {
+            ("xz", "Comprimir en TAR.XZ")
         } else {
             ("convert", "Convertir")
         };
@@ -1062,6 +1124,16 @@ impl App {
                         label(short(&j.label(), 54)),
                         h(),
                         i.small(format!("{n} %")),
+                        matches!(j, jobs::Job::Torrent(..)).then(|| i.btn(
+                            "player",
+                            if state.paused.load(Ordering::Relaxed) {
+                                "Reanudar"
+                            } else {
+                                "Pausar"
+                            },
+                            A::PauseJob.into(),
+                            Soft
+                        )),
                         i.btn("close", "Cancelar cola", A::Cancel.into(), Soft)
                     ]
                     .align_y(Center)
@@ -1173,7 +1245,13 @@ impl App {
             heading("Ajustes"),
             tabs(
                 i,
-                &["Apariencia", "General", "Privacidad", "Acerca de"],
+                &[
+                    "Apariencia",
+                    "General",
+                    "Privacidad",
+                    "Sistema",
+                    "Acerca de"
+                ],
                 self.tab
             ),
             line(i)
@@ -1210,10 +1288,25 @@ impl App {
    b=b.push(variants.wrap().vertical_spacing(6)).push(line(i));
    if s.skin==1{b=b.push(row![label("Opacidad del cristal"),h(), i.small(format!("{:.0} %",s.opacity*100.)),gap(12),slider(0.1..=1.,s.opacity,|x|A::Opacity(x).into()).width(240).step(0.01f32)].align_y(Center))}
    b=b.push(row![text("Acento personalizado").size(15),h(),field("#RRGGBB",&s.accent,"accent").width(134),i.btn("open","Importar",A::PickTheme.into(),Soft),i.btn("save","Exportar",A::Save("json").into(),Soft)].align_y(Center).spacing(10))
-   .push(toggle("motion","Animaciones",s.motion)).push(toggle("art","Imagen de portada",s.show_art))
+   .push(toggle("motion","Animaciones",s.motion)).push(toggle("art","Ondas de luz en la cabecera",s.show_art))
  },
- 1=>{b=b.push(toggle("sessions","Mostrar sesiones AERO en Inicio",s.sessions)).push(toggle("stats","Mostrar Tu equipo",s.stats)).push(toggle("remember","Recordar la posición de los vídeos",s.remember)).push(self.output()).push(i.btn("eye","Ver bienvenida",A::Help.into(),Soft))},
+ 1=>{b=b.push(label("Inicio")).push(field("Saludo automático según la hora",&s.greeting,"greeting")).push(toggle("date","Fecha",s.show_date)).push(toggle("compact","Cabecera compacta",s.compact)).push(toggle("shortcuts","Accesos rápidos",s.shortcuts)).push(toggle("recent","Mostrar recientes",s.show_recent)).push(toggle("sessions","Mostrar sesiones AERO en Inicio",s.sessions)).push(toggle("stats","Mostrar Tu equipo",s.stats)).push(toggle("remember","Recordar la posición de los vídeos",s.remember)).push(line(i)).push(label("Rendimiento")).push(row(["Ahorro","Equilibrado","GPU"].iter().enumerate().map(|(n,name)|i.btn("",*name,A::Quality(n).into(),if s.quality==n{Solid}else{Soft}))).spacing(8)).push(i.small("Ahorro reduce la frecuencia del espectro. El cambio de motor gráfico se aplica al reiniciar.")).push(self.output()).push(i.btn("eye","Ver bienvenida",A::Help.into(),Soft))},
  2=>{b=b.push(toggle("history","Guardar archivos recientes",s.history)).push(i.btn("trash","Borrar historial y posiciones",A::ClearHistory.into(),Soft)).push(i.btn("trash","Borrar historial de tareas",A::ClearLogs.into(),Soft)).push(i.small(format!("Datos locales en {}",self.root.display())))},
+ 3=>{
+    b=b.push(toggle("torrents","Permitir descargas BitTorrent",s.torrents));
+    #[cfg(windows)]let installed=crate::shell::installed()||self.review;
+    #[cfg(not(windows))]let installed=false;
+    if installed{
+        b=b.push(label("Explorador de Windows")).push(toggle("associations","Añadir a Abrir con y al menú contextual",self.associations))
+        .push(toggle("keys","Vista rápida con Espacio al iniciar sesión",self.hotkeys))
+        .push(i.small("En el Explorador, selecciona un archivo y pulsa Espacio o Ctrl + Mayús + Espacio. Usa las flechas para navegar y Esc para cerrar."))
+        .push(i.btn("check","Aplicar al Explorador",Msg::Integration,Soft)).push(i.btn("open","Aplicaciones predeterminadas de Windows",Msg::Defaults,Plain))
+        .push(line(i)).push(toggle("updates","Actualizar desde GitHub automáticamente",s.updates))
+        .push(i.small("Se comprueba al iniciar cada 12 horas. Las versiones verificadas se aplican en el siguiente inicio."))
+        .push(i.btn("download",if self.updating{"Comprobando…"}else{"Buscar e instalar actualizaciones"},Msg::CheckUpdate,Soft))
+        .push(i.small(self.update_message.clone()))
+    }else{b=b.push(i.small("Instala AERO con setup.exe en Windows para integrar el Explorador y recibir actualizaciones automáticas."))}
+ },
  _=>{b=b.push(row![icon("logo",34.,i.text),label(concat!("AERO Player  ",env!("CARGO_PKG_VERSION")))].align_y(Center).spacing(14)).push(i.small("David Seva Gonzalvez (ElTal74)   ·   GPL-3.0-or-later")).push(i.small("https://eltal74.github.io/AeroPlayer/")).push(line(i)).push(label("Atajos de teclado")).push(text("Ctrl + O     Abrir archivo\nCtrl + K     Buscar\nEspacio     Reproducir o pausar\n←   →         Anterior o siguiente\nF11             Pantalla completa\nEsc             Volver").size(15).line_height(iced::widget::text::LineHeight::Relative(1.7)))}
  }
         scroll(b)

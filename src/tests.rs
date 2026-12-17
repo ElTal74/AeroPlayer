@@ -57,6 +57,92 @@ fn library_index() -> Result<()> {
     Ok(())
 }
 #[test]
+fn upgrade_preserves_theme() -> Result<()> {
+    let tmp = tempdir()?;
+    let src = tmp.path().join("setup.exe");
+    let dest = tmp.path().join("app");
+    fs::write(&src, "before")?;
+    setup::install(&src, &dest, 1, 2)?;
+    fs::write(&src, "after")?;
+    let installed = setup::upgrade(&src, &dest)?;
+    assert_eq!(fs::read_to_string(installed)?, "after");
+    assert_eq!(fs::read_to_string(dest.join("aero-theme.json"))?, "[1,2]");
+    Ok(())
+}
+#[test]
+fn undo_only_changed_pixels() {
+    let original = image::RgbaImage::from_pixel(1200, 720, image::Rgba([255; 4]));
+    let mut canvas = original.clone();
+    let mark = paint::Mark {
+        tool: 0,
+        radius: 4. / 1200.,
+        color: 0x202020,
+        points: vec![iced::Point::new(0.1, 0.2), iced::Point::new(0.8, 0.9)],
+    };
+    let undo = mark.render(&mut canvas).original(&original, &canvas);
+    assert_ne!(canvas.as_raw(), original.as_raw());
+    assert!(undo.bytes() < original.as_raw().len() / 8);
+    undo.restore(&mut canvas);
+    assert_eq!(canvas, original);
+}
+#[test]
+fn next_supported_file() -> Result<()> {
+    let dir = tempdir()?;
+    for n in ["A.txt", "B.exe", "C.png"] {
+        fs::write(dir.path().join(n), b"")?
+    }
+    for d in [1, -1] {
+        assert_eq!(
+            model::sibling(&dir.path().join("A.txt"), d),
+            Some(dir.path().join("C.png"))
+        );
+    }
+    Ok(())
+}
+#[tokio::test]
+async fn modern_archives() -> Result<()> {
+    for mode in ["7z", "7z-aes", "tar.xz", "tar.gz", "zip"] {
+        let d = tempdir()?;
+        let root = d.path().join("Música");
+        fs::create_dir(&root)?;
+        fs::write(root.join("luz.txt"), "hogar")?;
+        fs::write(root.join("水.txt"), "verano")?;
+        let paths = vec![root];
+        let pass = if mode == "7z-aes" { "clave" } else { "" };
+        let j = match mode {
+            "zip" => Job::Zip(paths, String::new()),
+            "tar.xz" => Job::TarXz(paths),
+            "tar.gz" => Job::Tar(paths),
+            _ => Job::Seven(paths, pass.into()),
+        };
+        let run = |j| jobs::run(j, d.path().into(), Progress::default());
+        let archive = run(j).await?;
+        let index = jobs::contents(&archive)?;
+        assert!(index.contains("水.txt"), "{mode} {index}");
+        if !pass.is_empty() {
+            assert!(
+                run(Job::Extract(archive.clone(), "wrong".into()))
+                    .await
+                    .is_err()
+            )
+        }
+        let result = run(Job::Selected(archive, pass.into(), "Música/水.txt".into())).await?;
+        assert_eq!(fs::read_to_string(result.join("Música/水.txt"))?, "verano");
+        assert!(!result.join("Música/luz.txt").exists());
+    }
+    Ok(())
+}
+#[test]
+fn synth_seek() {
+    use rodio::Source;
+    let mut a = audio::synth(0);
+    a.try_seek(Duration::from_secs(3)).unwrap();
+    let b = audio::synth(0).skip(72000);
+    for (x, y) in a.zip(b).take(1000) {
+        assert!((x - y).abs() < 0.00001);
+    }
+}
+#[test]
 fn settings_roundtrip() -> Result<()> {
     let d = tempdir()?;
     let mut s = model::Settings::default();

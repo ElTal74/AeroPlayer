@@ -1,34 +1,17 @@
-# AERO Player 2 for Windows · Alpha 3
+# AERO Player 2 for Windows · Alpha 4
 
-AERO Player 2 brings music, video and everyday file tools into one native Windows application. Rebuilt in Rust, the player offers three ways to view your collection. Ónix keeps the focus on your artwork, Liquid Glass brings soft reflections and adjustable transparency, and Fluent follows your Windows appearance.
+Select a file in File Explorer and press **Space**. AERO opens a separate preview, so you can check a photo, read a PDF or listen to a track without replacing the queue in your player. Use the arrow keys to browse nearby files and press Space or Escape to close.
 
-**Try it in a minute.** Start with one of six included instrumental sessions, or drop in your own track. Open the live spectrum, follow a synchronized LRC file or build a playlist. Add a folder to search your library without moving your files.
+This release brings a quieter Home screen with a graphite wave pattern, a custom greeting and controls for each section. The Windows renderer now redraws smaller regions, generates the included music as it plays and stores only changed pixels in Paint’s undo history.
 
-The same window lets you resume a video with SRT subtitles, make a quick image edit, export a spreadsheet, create an encrypted ZIP or convert several files at once. Exports are saved as new files. No account, advertising or telemetry.
+## Inside this release
 
-### Liquid Glass
+- **Windows integration** adds optional Open with entries, context commands, a Start menu shortcut and a per-user uninstaller.
+- **Archives** include ZIP and 7Z creation with optional AES-256, TAR.GZ and TAR.XZ creation, and extraction from RAR, CAB and ISO 9660 images. Select a path to extract just one file or folder.
+- **Documents** gain page-by-page PDF viewing and text recognition using available Windows OCR languages.
+- **BitTorrent** lets you inspect a local torrent before connecting. Choose what to download and pause or resume during the session. Your IP address becomes visible to peers and trackers during transfer. Only download content you have permission to use.
+- **Installed copies** can check GitHub for updates, verify the release asset against GitHub’s SHA-256 digest and use the new build on the next launch. You can turn this off in Settings.
 
-The new theme refracts the artwork behind the navigation rail and shortcuts. On compatible Windows 11 systems, a softly blurred backdrop lets the colours of your desktop come through. Adjust opacity in **Ajustes → Apariencia**, or turn off motion for a static finish.
+[Download AERO Player](https://eltal74.github.io/AeroPlayer/en.html) · [Read the test notes](https://eltal74.github.io/AeroPlayer/benchmark.txt)
 
-### More reliable media downloads
-
-Alpha 3 addresses a YouTube download failure that could affect every output format. Open **Descargas** and select **Preparar descargas** to update yt-dlp and install any missing tools. AERO verifies the SHA-256 digest of each package before installation. Choose a preferred video resolution, or save just the audio in one of six formats.
-
-Use only media you own or have permission to download. Availability varies by site. Private, sign-in-only and DRM-protected content are outside the scope of this release.
-
-### Choose your Windows x64 download
-
-- **setup.exe** installs AERO Player 2 for your Windows account and lets you choose a theme.
-- **AERO-Player.exe** runs directly and stores settings in your Windows profile.
-- **AERO-Windows-x64.zip** keeps the player and its settings together. Extract the entire archive before launching.
-- **SHA256SUMS.txt** contains the checksums for all three downloads.
-
-The installer and player share one executable and use the download name to select the launch mode. Keep the installer named `setup.exe`.
-
-### Before you try the alpha
-
-The interface is in Spanish. FFmpeg and ffprobe are required for video playback and media conversion. You can install them through the download tools panel. If you have an earlier alpha, close it and replace its player executable or install Alpha 3 in a separate folder. AERO Player 2 uses its own settings and library. Keep [version 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0) if you need PDF tools, BitTorrent, advanced editing, Linux or macOS.
-
-[Explore the interface](https://eltal74.github.io/AeroPlayer/en.html) · [Read the guide](https://github.com/ElTal74/AeroPlayer#readme) · [Report an issue](https://github.com/ElTal74/AeroPlayer/issues)
-
-David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
+This is a Windows x64 preview with a Spanish interface. Choose **setup.exe** for Explorer integration. The standalone executable and portable ZIP remain available for manual updates. The previous stable release is still available on GitHub.

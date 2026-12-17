@@ -99,7 +99,25 @@ impl App {
                 _ => self.inner(),
             }
         };
-        let mut main = if self.full || self.d.quick || self.setup {
+        let mut main = if let Some(path) = &self.quick_file {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let header = row![
+                i.ib("back", "Anterior", Msg::Neighbour(-1), false),
+                i.ib("next", "Siguiente", Msg::Neighbour(1), false),
+                mouse_area(
+                    container(text(short(&name, 46)).font(SEMI).size(14))
+                        .width(Fill)
+                        .padding(10)
+                )
+                .on_press(Msg::Drag),
+                i.small("Espacio o Esc para cerrar"),
+                i.ib("close", "Cerrar", Msg::Exit, false)
+            ]
+            .align_y(Center)
+            .spacing(8)
+            .padding([6, 14]);
+            column![header, line(i), page]
+        } else if self.full || self.d.quick || self.setup {
             column![page]
         } else {
             column![row![self.rail(), column![self.header(), page].width(Fill)].height(Fill)]
@@ -366,18 +384,36 @@ impl App {
             now.year()
         );
         let wide = self.wide() - 68.;
-        let tall = (wide * 0.252).clamp(222., 358.);
+        let tall = if self.prefs.compact {
+            168.
+        } else {
+            (wide * 0.205).clamp(192., 275.)
+        };
+        let hello = if self.prefs.greeting.trim().is_empty() {
+            hello.to_owned()
+        } else {
+            short(
+                self.prefs.greeting.trim(),
+                if wide > 900. { 27 } else { 19 },
+            )
+        };
         let art = self.prefs.show_art;
         let welcome = column![
             text(hello)
-                .size(if wide > 900. { 46 } else { 37 })
+                .size(if wide > 900. && !self.prefs.compact {
+                    40
+                } else {
+                    32
+                })
                 .font(BOLD)
                 .color(if art { WHITE } else { i.text }),
             pad(3.),
-            text(date)
-                .size(15)
-                .color(if art { c(0xd0cacc) } else { i.sub }),
-            pad(26.),
+            self.prefs
+                .show_date
+                .then(|| text(date)
+                    .size(15)
+                    .color(if art { c(0xbfbfc6) } else { i.sub })),
+            pad(if self.prefs.compact { 14. } else { 22. }),
             row![
                 i.btn(
                     "open",
@@ -397,7 +433,7 @@ impl App {
         .align_x(iced::Left);
         let banner: El = if art {
             stack![
-                w::image(self.hero.clone())
+                w::image(self.banner())
                     .width(Fill)
                     .height(tall)
                     .content_fit(ContentFit::Cover)
@@ -452,7 +488,11 @@ impl App {
                 quick = quick.push(tip(b, label))
             }
         }
-        let mut body = column![banner, pad(16.), quick, pad(27.)];
+        let mut body = column![
+            banner,
+            self.prefs.shortcuts.then(|| column![pad(16.), quick]),
+            pad(if self.prefs.compact { 16. } else { 26. })
+        ];
         if !self.prefs.resume.is_empty() && self.prefs.remember {
             let mut items = row![].spacing(10);
             for (p, sec) in self.prefs.resume.iter().take(3) {
@@ -469,7 +509,7 @@ impl App {
                 .push(items.wrap())
                 .push(pad(22.));
         }
-        if !self.prefs.recent.is_empty() {
+        if self.prefs.show_recent && !self.prefs.recent.is_empty() {
             body = body.push(self.section("Recientes", Lists)).push(pad(12.));
             let mut items = row![].spacing(10);
             for p in self.prefs.recent.iter().take(3) {
@@ -494,7 +534,7 @@ impl App {
                         .style(|_| surface(WHITE, 25., Color::TRANSPARENT)),
                 );
                 let im = hover(
-                    w::image(self.covers[j].clone())
+                    w::image(self.cover(j))
                         .width(Fill)
                         .height(tile)
                         .border_radius(i.radius - 2.)

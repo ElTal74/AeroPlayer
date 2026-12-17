@@ -17,6 +17,11 @@ pub enum Action {
     Browse(PathBuf),
     Listed(PathBuf, Result<Vec<Item>, String>),
     Load(PathBuf),
+    Sheet(u32),
+    #[cfg(windows)]
+    Ocr,
+    #[cfg(windows)]
+    Recognized(u64, Result<String, String>),
     Loaded(u64, Result<Document, String>),
     Edit(text_editor::Action),
     New(&'static str),
@@ -40,10 +45,12 @@ pub enum Action {
     Field(&'static str, String),
     Enqueue(&'static str),
     Finished(Result<PathBuf, String>),
+    PauseJob,
     Cancel,
     Retry,
     Root,
     Quick,
+    ShellJob(PathBuf, bool),
     ToConvert(PathBuf),
     PickTheme,
     SelectList,
@@ -59,6 +66,7 @@ pub enum Action {
     Sort(usize),
     More,
     Jump(f32),
+    Quality(usize),
     Opacity(f32),
     ThemeFile(PathBuf),
     ImportTheme(Result<(usize, usize, String, bool, f32), String>),
@@ -80,9 +88,24 @@ pub struct Stats {
     pub disks: Vec<(String, u64, u64)>,
     pub os: String,
 }
-pub fn monitor() -> std::sync::mpsc::Receiver<Stats> {
+pub struct Monitor {
+    request: std::sync::mpsc::SyncSender<()>,
+    output: std::sync::mpsc::Receiver<Stats>,
+}
+impl Monitor {
+    pub fn sample(&self) -> Option<Stats> {
+        let latest = self.output.try_recv().ok();
+        let _ = self.request.try_send(());
+        latest
+    }
+}
+fn monitor() -> Monitor {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let (request, work) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
+        if work.recv().is_err() {
+            return;
+        }
         let mut sys = sysinfo::System::new();
         sys.refresh_cpu_all();
         let os = sysinfo::System::long_os_version().unwrap_or_default();
@@ -102,7 +125,6 @@ pub fn monitor() -> std::sync::mpsc::Receiver<Stats> {
             })
             .collect();
         loop {
-            std::thread::sleep(Duration::from_millis(900));
             sys.refresh_memory();
             sys.refresh_cpu_usage();
             if tx
@@ -115,16 +137,21 @@ pub fn monitor() -> std::sync::mpsc::Receiver<Stats> {
                     disks: disks.clone(),
                 })
                 .is_err()
+                || work.recv().is_err()
             {
                 break;
             }
         }
     });
-    rx
+    Monitor {
+        request,
+        output: rx,
+    }
 }
 pub struct Desk {
     pub stats: Stats,
-    pub monitor: std::sync::mpsc::Receiver<Stats>,
+    pub monitor: Monitor,
+    pub next_sample: Instant,
     pub scanning: bool,
     pub busy: bool,
     pub request: u64,
@@ -132,7 +159,7 @@ pub struct Desk {
     pub display: Option<Handle>,
     pub canvas: Arc<image::RgbaImage>,
     pub board: Handle,
-    pub undo: Vec<Arc<image::RgbaImage>>,
+    pub undo: Vec<crate::paint::Undo>,
     pub tool: usize,
     pub color: u32,
     pub width: f32,
@@ -143,6 +170,7 @@ pub struct Desk {
     pub tool_status: String,
     pub links: String,
     pub password: String,
+    pub member: String,
     pub start: String,
     pub end: String,
     pub list: String,
@@ -160,8 +188,18 @@ pub struct Desk {
     pub last_draft: Instant,
     pub quick: bool,
 }
-fn handle(r: &image::RgbaImage) -> Handle {
-    Handle::from_rgba(r.width(), r.height(), r.as_raw().clone())
+struct Pixels(Arc<image::RgbaImage>);
+impl AsRef<[u8]> for Pixels {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_raw().as_slice()
+    }
+}
+fn handle(r: &Arc<image::RgbaImage>) -> Handle {
+    Handle::from_rgba(
+        r.width(),
+        r.height(),
+        bytes::Bytes::from_owner(Pixels(r.clone())),
+    )
 }
 pub fn blank() -> Arc<image::RgbaImage> {
     Arc::new(image::RgbaImage::from_pixel(
@@ -176,6 +214,7 @@ impl Desk {
         Self {
             stats: Stats::default(),
             monitor: monitor(),
+            next_sample: Instant::now(),
             scanning: false,
             busy: false,
             request: 0,
@@ -194,6 +233,7 @@ impl Desk {
             tool_status: String::new(),
             links: String::new(),
             password: String::new(),
+            member: String::new(),
             start: String::new(),
             end: String::new(),
             list: String::new(),
@@ -272,6 +312,15 @@ impl App {
         let paths = &self.d.inputs;
         let pwd = self.d.password.clone();
         match mode {
+            "torrent" => {
+                ensure!(self.prefs.torrents, "BitTorrent está desactivado");
+                let doc = self.d.doc.as_ref().context("Abre un torrent")?;
+                batch.push(Job::Torrent(
+                    doc.item.path.clone(),
+                    self.d.member.clone(),
+                    doc.torrent.context("Metadatos no disponibles")?,
+                ))
+            }
             "dl" => {
                 ensure!(!self.d.preparing, "Espera a que termine la preparación.");
                 for s in self
@@ -285,9 +334,13 @@ impl App {
                     batch.push(Job::Download(s.to_owned(), fmt.clone(), self.d.resolution))
                 }
             }
-            "zip" | "tar" => {
+            "zip" | "tar" | "7z" | "xz" => {
                 ensure!(!paths.is_empty(), "Añade archivos primero");
-                batch.push(if mode == "zip" {
+                batch.push(if mode == "7z" {
+                    Job::Seven(paths.clone(), pwd)
+                } else if mode == "xz" {
+                    Job::TarXz(paths.clone())
+                } else if mode == "zip" {
                     Job::Zip(paths.clone(), pwd)
                 } else {
                     Job::Tar(paths.clone())
@@ -295,7 +348,15 @@ impl App {
             }
             "extract" => {
                 let p = &self.d.doc.as_ref().context("Abre un comprimido")?.item.path;
-                batch.push(Job::Extract(p.clone(), pwd))
+                batch.push(if self.d.member.is_empty() {
+                    Job::Extract(p.clone(), pwd)
+                } else {
+                    Job::Selected(
+                        p.clone(),
+                        pwd,
+                        self.d.member.trim_end_matches('/').to_owned(),
+                    )
+                })
             }
             _ => {
                 let trim = if self.d.start.is_empty() && self.d.end.is_empty() {
@@ -393,8 +454,62 @@ impl App {
                     }
                 }
             }
+            A::Sheet(page) => {
+                if let Some(doc) = &self.d.doc
+                    && page < doc.pages
+                    && page != doc.page
+                {
+                    self.d.request += 1;
+                    let id = self.d.request;
+                    let path = doc.item.path.clone();
+                    self.d.busy = true;
+                    return blocking(
+                        move || document::read_page(&path, page),
+                        move |r| A::Loaded(id, r),
+                    );
+                }
+            }
+            #[cfg(windows)]
+            A::Ocr => {
+                if let Some(doc) = &self.d.doc {
+                    let path = doc.item.path.clone();
+                    let page = doc.page;
+                    self.d.request += 1;
+                    let id = self.d.request;
+                    self.d.busy = true;
+                    return blocking(
+                        move || aero_player::winmedia::recognize(&path, page),
+                        move |r| A::Recognized(id, r),
+                    );
+                }
+            }
+            #[cfg(windows)]
+            A::Recognized(id, result) => {
+                if id == self.d.request {
+                    self.d.busy = false;
+                    match result {
+                        Ok(text) => {
+                            self.editor = text_editor::Content::with_text(&text);
+                            self.d.dirty = true;
+                            self.d.display = None;
+                            self.d.doc = Some(Document {
+                                item: Item::read(Path::new("Texto reconocido.txt"), false),
+                                text,
+                                pixels: None,
+                                page: 0,
+                                pages: 1,
+                                torrent: None,
+                            });
+                            self.note(
+                                "Texto aproximado. Comprueba el resultado antes de guardarlo.",
+                            )
+                        }
+                        Err(e) => self.note(e),
+                    }
+                }
+            }
             A::Load(p) => {
-                if matches!(ext(&p).as_str(), "m3u8" | "m3u") {
+                if !self.d.quick && matches!(ext(&p).as_str(), "m3u8" | "m3u") {
                     return self.desk(A::Import(p));
                 }
                 if p.is_dir() {
@@ -404,6 +519,9 @@ impl App {
                 self.d.request += 1;
                 let id = self.d.request;
                 self.d.busy = true;
+                self.d.doc = None;
+                self.d.display = None;
+                self.editor = text_editor::Content::new();
                 self.go(Viewer);
                 return blocking(move || document::read(&p), move |s| A::Loaded(id, s));
             }
@@ -413,9 +531,12 @@ impl App {
                     match r {
                         Ok(doc) => {
                             self.prefs.visit(&doc.item.path);
-                            self.editor = text_editor::Content::with_text(&doc.text);
-                            self.d.display = doc.pixels.as_deref().map(handle);
+                            if !self.d.quick && matches!(doc.item.kind, Kind::Book | Kind::Text) {
+                                self.editor = text_editor::Content::with_text(&doc.text);
+                            }
+                            self.d.display = doc.pixels.as_ref().map(handle);
                             self.d.doc = Some(doc);
+                            self.d.member.clear();
                             self.d.password.clear()
                         }
                         Err(s) => self.note(s),
@@ -451,6 +572,9 @@ impl App {
                     self.d.display = None;
                     self.d.doc = Some(Document {
                         item: Item::read(&p, false),
+                        torrent: None,
+                        page: 0,
+                        pages: 1,
                         text,
                         pixels: None,
                     });
@@ -529,17 +653,28 @@ impl App {
 
             A::Draw(mark) => {
                 let mut pixels = self.d.canvas.as_ref().clone();
-                mark.render(&mut pixels);
-                let limit = (64_000_000 / self.d.canvas.as_raw().len().max(1)).clamp(1, 20);
-                while self.d.undo.len() >= limit {
-                    self.d.undo.remove(0);
+                let edit = mark.render(&mut pixels).original(&self.d.canvas, &pixels);
+                if edit.bytes() == 0 {
+                    return Task::none();
                 }
-                self.d.undo.push(self.d.canvas.clone());
+                let mut bytes = edit.bytes()
+                    + self
+                        .d
+                        .undo
+                        .iter()
+                        .map(crate::paint::Undo::bytes)
+                        .sum::<usize>();
+                while !self.d.undo.is_empty() && (self.d.undo.len() >= 20 || bytes > 16_000_000) {
+                    bytes -= self.d.undo.remove(0).bytes()
+                }
+                self.d.undo.push(edit);
                 self.d.board(Arc::new(pixels))
             }
             A::Undo => {
-                if let Some(im) = self.d.undo.pop() {
-                    self.d.board(im)
+                if let Some(edit) = self.d.undo.pop() {
+                    let mut pixels = self.d.canvas.as_ref().clone();
+                    edit.restore(&mut pixels);
+                    self.d.board(Arc::new(pixels))
                 }
             }
             A::Tool(n) => self.d.tool = n,
@@ -586,8 +721,9 @@ impl App {
                             }
                             _ => return Task::none(),
                         };
+                        let buf = Arc::new(buf);
                         self.d.display = Some(handle(&buf));
-                        doc.pixels = Some(Arc::new(buf));
+                        doc.pixels = Some(buf);
                     }
                 }
             }
@@ -648,11 +784,16 @@ impl App {
             A::Dest(None) => {}
             A::Field(k, s) => match k {
                 "pass" => self.d.password = s,
+                "member" => self.d.member = s,
                 "links" => self.d.links = s,
                 "start" => self.d.start = s,
                 "end" => self.d.end = s,
                 "list" => self.d.name = s,
-                "accent" => self.prefs.accent = s,
+                "accent" => {
+                    self.prefs.accent = s;
+                    self.hero.take();
+                }
+                "greeting" => self.prefs.greeting = s.chars().take(32).collect(),
                 _ => {}
             },
             A::Enqueue(k) => match self.enqueue(k) {
@@ -681,6 +822,11 @@ impl App {
                 }
                 return self.run_next();
             }
+            A::PauseJob => {
+                if let Some((Job::Torrent(..), _, p)) = &self.d.active {
+                    p.paused.fetch_xor(true, Ordering::Relaxed);
+                }
+            }
             A::Cancel => {
                 self.d.jobs.clear();
                 if let Some((_, _, s)) = &self.d.active {
@@ -689,6 +835,10 @@ impl App {
                 self.cancel.store(true, Ordering::Relaxed)
             }
             A::Retry => {
+                if !self.prefs.torrents && matches!(self.d.retry, Some((Job::Torrent(..), _))) {
+                    self.note("BitTorrent está desactivado");
+                    return Task::none();
+                }
                 if let Some(j) = self.d.retry.take() {
                     self.d.jobs.push_back(j);
                     return self.run_next();
@@ -809,6 +959,7 @@ impl App {
                     self.prefs.skin = skin.min(2);
                     self.prefs.variant = variant;
                     self.prefs.accent = accent;
+                    self.hero.take();
                     self.prefs.motion = motion;
                     self.prefs.opacity = opacity.clamp(0.1, 1.);
                     return chrome::material(self.prefs.skin == 1);
@@ -826,10 +977,35 @@ impl App {
                 self.d.help = !self.d.help;
                 self.prefs.tutorial = false
             }
+            A::Quality(n) => self.prefs.quality = n.min(2),
             A::Root => self.dir = None,
+            A::ShellJob(p, compress) => {
+                if let Some(dir) = p.parent().map(PathBuf::from) {
+                    self.d.jobs.push_back((
+                        if compress {
+                            Job::Zip(vec![p], String::new())
+                        } else {
+                            Job::Extract(p, String::new())
+                        },
+                        dir,
+                    ));
+                    self.go(Tasks);
+                    return self.run_next();
+                }
+            }
             A::Quick => {
-                self.d.quick = true;
-                return self.update(Msg::Pick);
+                return Task::perform(
+                    async {
+                        if let Some(f) = rfd::AsyncFileDialog::new().pick_file().await {
+                            std::process::Command::new(std::env::current_exe()?)
+                                .arg("--quick")
+                                .arg(f.path())
+                                .spawn()?;
+                        }
+                        Ok::<_, std::io::Error>(())
+                    },
+                    |_| Msg::Dismiss,
+                );
             }
             A::ToConvert(p) => {
                 self.go(Convert);
