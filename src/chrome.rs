@@ -12,40 +12,17 @@ pub fn position() -> window::Position {
 
 #[cfg(windows)]
 pub fn material(glass: bool) -> Work {
-    use raw_window_handle::RawWindowHandle;
-    use windows_sys::Win32::{Graphics::Dwm::*, UI::Controls::MARGINS};
     window::oldest().then(move |id| {
         let Some(id) = id else { return Task::none() };
         window::run(id, move |w| {
-            if let Ok(handle) = w.window_handle()
-                && let RawWindowHandle::Win32(win) = handle.as_raw()
-            {
-                let hwnd = win.hwnd.get() as *mut std::ffi::c_void;
-                let value = if glass {
-                    DWMSBT_TRANSIENTWINDOW
-                } else {
-                    DWMSBT_NONE
-                };
-                let inset = if glass { -1 } else { 0 };
-                let margins = MARGINS {
-                    cxLeftWidth: inset,
-                    cxRightWidth: inset,
-                    cyTopHeight: inset,
-                    cyBottomHeight: inset,
-                };
-                // SAFETY: iced supplies the live HWND for the duration of this callback
-                // on the UI thread. DWM copies both input structures synchronously.
-                unsafe {
-                    let result = DwmSetWindowAttribute(
-                        hwnd,
-                        DWMWA_SYSTEMBACKDROP_TYPE as u32,
-                        (&value as *const i32).cast(),
-                        std::mem::size_of_val(&value) as u32,
-                    );
-                    if result >= 0 {
-                        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-                    }
+            if glass {
+                // A uniform blur retains context when the user works on another display.
+                if window_vibrancy::apply_blur(w, Some((15, 22, 32, 26))).is_err() {
+                    let _ = window_vibrancy::apply_acrylic(w, Some((15, 22, 32, 145)));
                 }
+            } else {
+                let _ = window_vibrancy::clear_blur(w);
+                let _ = window_vibrancy::clear_acrylic(w);
             }
         })
         .discard()

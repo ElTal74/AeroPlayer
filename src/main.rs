@@ -2,6 +2,7 @@
 
 mod chrome;
 mod desk;
+mod glass;
 mod paint;
 mod setup;
 mod views;

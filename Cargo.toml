@@ -1,6 +1,6 @@
 [package]
 name = "aero-player"
-version = "2.0.0-alpha.2"
+version = "2.0.0-alpha.3"
 edition = "2024"
 authors = ["David Seva Gonzalvez (ElTal74)"]
 license = "GPL-3.0-or-later"
@@ -39,6 +39,9 @@ sha2 = "0.10.9"
 [profile.dev]
 debug = 0
 
+[patch.crates-io]
+iced_wgpu = { path = "vendor/iced_wgpu" }
+
 [profile.release]
 lto = true
 codegen-units = 1
@@ -55,4 +58,5 @@ image = { version = "0.25", default-features = false, features = ["ico","png"] }
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
+window-vibrancy = "0.6"
 windows-sys = {version="0.61", features=["Win32_Foundation","Win32_Graphics_Dwm","Win32_UI_Controls"]}

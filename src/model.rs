@@ -228,7 +228,7 @@ impl Default for Settings {
             logs: vec![],
             tutorial: true,
             visual: 0,
-            opacity: 0.82,
+            opacity: 0.62,
             speed: 1.,
             show_art: true,
         }

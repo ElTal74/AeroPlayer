@@ -131,7 +131,11 @@ impl App {
                 text_color: Some(i.text),
                 ..Default::default()
             });
-        let mut layers = stack![body];
+        let mut layers = if i.skin == 1 {
+            stack![glass::background(radius, i), body]
+        } else {
+            stack![body]
+        };
         if self.d.help {
             let guide=column![icon("logo",40.,i.accent),text("Bienvenido a AERO").font(BOLD).size(26),text("Abre un archivo con Ctrl + O o arrástralo aquí. Añade una carpeta para indexar música y vídeo. Ctrl + K busca en todas las secciones.").size(16),i.btn("check","Entendido",desk::Action::Help.into(),Solid)].spacing(20);
             layers = layers.push(w::opaque(
@@ -289,7 +293,11 @@ impl App {
             .on_press(Msg::Go(p));
             let marker = container(v()).width(3).height(23).style(move |_| {
                 surface(
-                    if active { i.accent } else { Color::TRANSPARENT },
+                    if active && i.skin != 1 {
+                        i.accent
+                    } else {
+                        Color::TRANSPARENT
+                    },
                     3.,
                     Color::TRANSPARENT,
                 )
@@ -299,6 +307,13 @@ impl App {
                 .push(pad(4.));
         }
         let r = r.push(pad(11.));
+        if i.skin == 1 {
+            let rail = container(glass::lens(self.size, 27., i, self.prefs.motion))
+                .height(Fill)
+                .width(Fill)
+                .padding([9, 7]);
+            return stack![rail, r].width(width).height(Fill).into();
+        }
         row![
             container(r)
                 .width(width - 1.)
@@ -411,11 +426,31 @@ impl App {
             .padding(0)
             .style(move |theme, status| {
                 let mut b = i.button(Soft)(theme, status);
-                b.border.radius = i.radius.into();
+                if i.skin == 1 {
+                    b.border.radius = 24.into();
+                    if matches!(status, button::Status::Active) {
+                        b.border.color = alpha(WHITE, 0.16);
+                        b.background = Some(alpha(WHITE, 0.055).into());
+                        b.shadow = Default::default();
+                    }
+                } else {
+                    b.border.radius = i.radius.into();
+                }
                 b
             })
             .on_press(m);
-            quick = quick.push(tip(b, label))
+            if i.skin == 1 {
+                quick = quick.push(
+                    stack![
+                        glass::lens(self.size, 24., i, self.prefs.motion),
+                        tip(b, label)
+                    ]
+                    .width(Fill)
+                    .height(48),
+                )
+            } else {
+                quick = quick.push(tip(b, label))
+            }
         }
         let mut body = column![banner, pad(16.), quick, pad(27.)];
         if !self.prefs.resume.is_empty() && self.prefs.remember {

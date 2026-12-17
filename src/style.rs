@@ -31,7 +31,7 @@ pub fn contrast(v: Color) -> Color {
         WHITE
     }
 }
-pub const SKINS: [&str; 3] = ["Ónix", "Glass", "Fluent"];
+pub const SKINS: [&str; 3] = ["Ónix", "Liquid Glass", "Fluent"];
 pub const VARIANTS: [&[(&str, u32)]; 3] = [
     &[
         ("Ónix", 0xffffff),
@@ -112,8 +112,8 @@ impl Ink {
                     base,
                     c(0x212633),
                     c(0xf9fbff),
-                    c(0xc0c8d6),
-                    alpha(WHITE, 0.16),
+                    c(0xdce6f5),
+                    alpha(WHITE, 0.22),
                 )
             }
             (2, true) => (
@@ -154,7 +154,7 @@ impl Ink {
             sub,
             line,
             accent,
-            radius: [12., 14., 8.][skin],
+            radius: [12., 19., 8.][skin],
             glass: s.opacity.clamp(0.1, 1.),
             light,
         }
@@ -178,7 +178,7 @@ impl Ink {
             r: 0.03 + k * a.r,
             g: 0.045 + k * a.g,
             b: 0.075 + k * a.b,
-            a: 0.54 + 0.46 * self.glass,
+            a: 0.28 + 0.24 * self.glass,
         };
         Gradient::Linear(
             gradient::Linear::new(Radians(2.26))
@@ -193,10 +193,7 @@ impl Ink {
     pub fn panel(self) -> container::Style {
         let mut st = surface(self.surface, self.radius, self.line);
         if self.skin == 1 {
-            st.background = Some(gradient(
-                alpha(self.surface, 0.3 + self.glass * 0.41),
-                alpha(WHITE, 0.10 + self.glass * 0.03),
-            ));
+            st.background = Some(self.glaze(0.));
             st.shadow = iced::Shadow {
                 color: alpha(Color::BLACK, 0.14),
                 offset: iced::Vector::new(0., 3.),
@@ -246,7 +243,7 @@ impl Ink {
                 }
             }
             let radius = if self.skin == 1 {
-                12.
+                24.
             } else if self.skin == 2 {
                 7.
             } else if mode == Mode::Tab {
@@ -268,16 +265,13 @@ impl Ink {
             };
             let glass = self.skin == 1 && fill.a > 0. && !matches!(mode, Mode::Hero | Mode::Solid);
             let border = if glass {
-                alpha(WHITE, if hi { 0.33 } else { 0.17 })
+                alpha(WHITE, if hi { 0.58 } else { 0.30 })
             } else {
                 border
             };
             let bg = if glass {
                 let l = if hi { 0.07 } else { 0. };
-                gradient(
-                    alpha(WHITE, 0.035 + self.glass * 0.018 + l),
-                    alpha(WHITE, 0.074 + self.glass * 0.06 + l),
-                )
+                self.glaze(l + if mode == Mode::Tab { 0.10 } else { 0. })
             } else {
                 fill.into()
             };
@@ -285,9 +279,30 @@ impl Ink {
                 background: Some(bg),
                 text_color: text,
                 border: Border::default().color(border).width(1).rounded(radius),
+                shadow: if glass {
+                    iced::Shadow {
+                        color: alpha(Color::BLACK, 0.18),
+                        offset: iced::Vector::new(0., 3.),
+                        blur_radius: 9.,
+                    }
+                } else {
+                    Default::default()
+                },
                 ..Default::default()
             }
         }
+    }
+    fn glaze(self, shine: f32) -> Background {
+        let lift = self.glass * 0.055 + shine;
+        Gradient::Linear(
+            gradient::Linear::new(Radians(std::f32::consts::PI))
+                .add_stop(0., alpha(WHITE, 0.29 + lift))
+                .add_stop(0.055, alpha(WHITE, 0.115 + lift))
+                .add_stop(0.45, alpha(self.accent, 0.042 + lift))
+                .add_stop(0.88, alpha(WHITE, 0.060 + lift))
+                .add_stop(1., alpha(WHITE, 0.20 + lift)),
+        )
+        .into()
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1208,7 +1208,7 @@ impl App {
       variants=variants.push(button(row![dot,text(*name).font(SEMI).size(14)].align_y(Center).spacing(9)).padding([9,13]).style(i.button(if n==s.variant{Tab}else{Plain})).on_press(Msg::Variant(n)));
    }
    b=b.push(variants.wrap().vertical_spacing(6)).push(line(i));
-   if s.skin==1{b=b.push(row![label("Opacidad del cristal"),h(),slider(0.1..=1.,s.opacity,|x|A::Opacity(x).into()).width(240).step(0.01f32)].align_y(Center))}
+   if s.skin==1{b=b.push(row![label("Opacidad del cristal"),h(), i.small(format!("{:.0} %",s.opacity*100.)),gap(12),slider(0.1..=1.,s.opacity,|x|A::Opacity(x).into()).width(240).step(0.01f32)].align_y(Center))}
    b=b.push(row![text("Acento personalizado").size(15),h(),field("#RRGGBB",&s.accent,"accent").width(134),i.btn("open","Importar",A::PickTheme.into(),Soft),i.btn("save","Exportar",A::Save("json").into(),Soft)].align_y(Center).spacing(10))
    .push(toggle("motion","Animaciones",s.motion)).push(toggle("art","Imagen de portada",s.show_art))
  },
