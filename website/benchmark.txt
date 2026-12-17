@@ -1,0 +1,18 @@
+AERO Player 2.0.0-alpha.3
+Windows 11 x64 | Home screen | Ónix | 1220 x 798 | Hardware acceleration
+Local release build | 24,735,744 bytes | SHA-256 110cd81036c28092084ed4af44bd0a439af4396b9b2c9b914c38cce63918e93f
+
+cargo build --release --locked
+aero-player.exe --review --bench --long
+
+Run | First redraw requested (ms) | Working set (bytes)
+1   | 880                         | 183369728
+2   | 608                         | 166711296
+3   | 608                         | 167333888
+
+The page shows medians and decimal MB. The executable size refers to the local build.
+The first redraw measures time from main() to the first window frame notification.
+The working set is sampled during continuous redraws about 6.8 seconds into review mode.
+These are neither video frame rates nor memory requirements for an idle player.
+The GitHub runner builds the public binaries from the same tag. Their sizes and hashes
+may differ. Use SHA256SUMS.txt on the release page for download verification.

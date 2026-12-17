@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://eltal74.github.io/AeroPlayer/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/en.html</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/de.html</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/it.html</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/pt-BR.html</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/ru.html</loc></url>
+  <url><loc>https://eltal74.github.io/AeroPlayer/zh-Hans.html</loc></url>
 </urlset>
