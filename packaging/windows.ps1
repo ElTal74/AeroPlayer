@@ -37,6 +37,7 @@ foreach ($file in @($app,$setup)) {
         Write-Warning 'Unsigned preview. Windows may show a security warning.'
     } elseif ($signature.Status -ne 'Valid') { throw "Invalid signature for $file" }
 }
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stream = [IO.File]::Open($archive,[IO.FileMode]::Create)
 try {

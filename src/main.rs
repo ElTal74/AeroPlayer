@@ -354,8 +354,13 @@ impl App {
         if p == Paint && self.d.canvas.width() == 1 {
             self.d.board(desk::blank())
         }
-        if p == Download && self.d.fmt > 9 {
-            self.d.fmt = 0
+        if p == Download {
+            if self.d.fmt > 9 || self.d.fmt == 3 {
+                self.d.fmt = 0
+            }
+            if !self.d.preparing {
+                self.d.tool_status = aero_player::tools::status();
+            }
         }
         if self.page != p {
             self.d.quick = false;

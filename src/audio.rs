@@ -152,7 +152,7 @@ pub enum Status {
     Failed(String),
 }
 pub fn process(bin: &str) -> Command {
-    let mut c = Command::new(bin);
+    let mut c = Command::new(crate::tools::locate(bin).unwrap_or_else(|| bin.into()));
     #[cfg(windows)]
     c.creation_flags(0x08000000);
     c.stdin(Stdio::null()).kill_on_drop(true);

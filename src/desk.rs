@@ -32,6 +32,9 @@ pub enum Action {
     Inputs(Vec<PathBuf>),
     Clear,
     Format(usize),
+    Resolution(u16),
+    Prepare,
+    Prepared(Result<String, String>),
     Destination,
     Dest(Option<PathBuf>),
     Field(&'static str, String),
@@ -135,6 +138,9 @@ pub struct Desk {
     pub width: f32,
     pub inputs: Vec<PathBuf>,
     pub fmt: usize,
+    pub resolution: u16,
+    pub preparing: bool,
+    pub tool_status: String,
     pub links: String,
     pub password: String,
     pub start: String,
@@ -183,6 +189,9 @@ impl Desk {
             width: 4.,
             inputs: vec![],
             fmt: 0,
+            resolution: 0,
+            preparing: false,
+            tool_status: String::new(),
             links: String::new(),
             password: String::new(),
             start: String::new(),
@@ -264,6 +273,7 @@ impl App {
         let pwd = self.d.password.clone();
         match mode {
             "dl" => {
+                ensure!(!self.d.preparing, "Espera a que termine la preparación.");
                 for s in self
                     .d
                     .links
@@ -272,7 +282,7 @@ impl App {
                     .filter(|s| !s.is_empty())
                 {
                     jobs::check_link(s)?;
-                    batch.push(Job::Download(s.to_owned(), fmt.clone()))
+                    batch.push(Job::Download(s.to_owned(), fmt.clone(), self.d.resolution))
                 }
             }
             "zip" | "tar" => {
@@ -608,6 +618,26 @@ impl App {
                 self.d.end.clear()
             }
             A::Format(n) => self.d.fmt = n,
+            A::Resolution(n) => self.d.resolution = n,
+            A::Prepare => {
+                if self.d.preparing {
+                    return Task::none();
+                }
+                if self.d.active.is_some() {
+                    self.note("Espera a que terminen las tareas activas.");
+                    return Task::none();
+                }
+                self.d.preparing = true;
+                self.d.tool_status = "Comprobando y descargando herramientas oficiales…".into();
+                return Task::perform(aero_player::tools::prepare(), |r| {
+                    A::Prepared(r.map_err(|e| format!("{e:#}"))).into()
+                });
+            }
+            A::Prepared(r) => {
+                self.d.preparing = false;
+                self.d.tool_status = r.unwrap_or_else(|e| e);
+                self.note(self.d.tool_status.clone());
+            }
             A::Destination => {
                 return Task::perform(
                     async { rfd::AsyncFileDialog::new().pick_folder().await },

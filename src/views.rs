@@ -936,8 +936,8 @@ impl App {
         })]
         .spacing(18);
         if dl {
-            b=b.push(i.small("Descarga solo contenido propio o con permiso. Se necesitan yt-dlp y FFmpeg en el PATH."))
- .push(field("Pega un enlace o varios separados por espacios",&self.d.links,"links"))
+            b=b.push(i.small("Usa enlaces públicos de contenido propio o con permiso. Un vídeo o una canción por enlace."))
+                .push(field("Pega un enlace o varios separados por espacios",&self.d.links,"links"))
         } else {
             b = b.push(tabs(
                 i,
@@ -987,6 +987,27 @@ impl App {
             b = b
                 .push(label("Formato de salida"))
                 .push(formats.wrap().vertical_spacing(6));
+            if dl && self.d.fmt < 3 {
+                let mut quality = row![].spacing(6);
+                for (n, title) in [
+                    (0, "Máxima"),
+                    (2160, "4K"),
+                    (1080, "1080p"),
+                    (720, "720p"),
+                    (480, "480p"),
+                    (360, "360p"),
+                ] {
+                    quality = quality.push(i.btn(
+                        "",
+                        title,
+                        A::Resolution(n).into(),
+                        if self.d.resolution == n { Solid } else { Plain },
+                    ));
+                }
+                b = b
+                    .push(label("Resolución preferida"))
+                    .push(quality.wrap().vertical_spacing(6));
+            }
             if !dl {
                 b = b.push(
                     row![
@@ -1008,7 +1029,7 @@ impl App {
         } else {
             ("convert", "Convertir")
         };
-        scroll(b.push(line(i)).push(self.output()).push(i.btn(
+        b = b.push(line(i)).push(self.output()).push(i.btn(
             if dl {
                 "download"
             } else if zip {
@@ -1019,7 +1040,16 @@ impl App {
             caption,
             A::Enqueue(action).into(),
             Solid,
-        )))
+        ));
+        if dl {
+            let controls=column![
+                i.small(self.d.tool_status.clone()),
+                i.small("Actualiza yt-dlp e instala Deno y FFmpeg si faltan. Desde GitHub, con verificación SHA-256. Hasta 300 MB."),
+                i.btn("download",if self.d.preparing{"Preparando…"}else{"Preparar descargas"},A::Prepare.into(),Soft)
+            ].spacing(10).width(Fill);
+            b = b.push(container(controls).padding(16).style(move |_| i.panel()))
+        }
+        scroll(b)
     }
     fn tasks(&self) -> El<'_> {
         let i = self.ink();

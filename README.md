@@ -1,10 +1,10 @@
-# AERO Player 2.0.0 Alpha 1 · Windows x64
+# AERO Player 2.0.0 Alpha 2 · Windows x64
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
 Aplicación de escritorio en Rust 2024, con iced y wgpu. Esta edición de desarrollo está en español de España. No envía telemetría ni muestra publicidad.
 
-[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.1) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
+[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.2) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
 
 ![AERO Player en Ónix](website/0-home.png)
 
@@ -12,10 +12,10 @@ Aplicación de escritorio en Rust 2024, con iced y wgpu. Esta edición de desarr
 
 | Archivo | Uso |
 | --- | --- |
-| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.1/setup.exe) | Instalar para tu cuenta de Windows |
-| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.1/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
-| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.1/AERO-Windows-x64.zip) | Usar la versión portable |
-| [SHA256SUMS.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.1/SHA256SUMS.txt) | Verificar las descargas |
+| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.2/setup.exe) | Instalar para tu cuenta de Windows |
+| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.2/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
+| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.2/AERO-Windows-x64.zip) | Usar la versión portable |
+| [SHA256SUMS.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.2/SHA256SUMS.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 
@@ -51,13 +51,14 @@ La reescritura se instala en una carpeta independiente y guarda los datos por se
 - Visor de imágenes y edición en memoria con giro, reflejo, recorte cuadrado, brillo, blanco y negro y exportación PNG. Paint admite pincel, borrador blanco, líneas, rectángulos y deshacer.
 - Textos UTF-8 y extracción de texto de DOCX, ODT y PPTX. El editor guarda TXT o Markdown. Las hojas se editan como CSV de la primera pestaña y se pueden guardar en XLSX. Las fórmulas compatibles se trasladan cuando el lector las proporciona. Revisa las fórmulas antes de abrir un libro exportado en una suite ofimática. El formato, las imágenes y las pestañas adicionales no se conservan.
 - Conversión local por lotes de imágenes y medios. ZIP con opción AES-256 y TAR.GZ. Extracción en carpeta nueva de ZIP, TAR y TAR.GZ, con límites de 8 GiB y 25 000 entradas. Se rechazan rutas no seguras, enlaces simbólicos y colisiones en la extracción.
-- Descargas manuales de enlaces individuales mediante yt-dlp. Solo para material propio o autorizado. Requieren que yt-dlp, FFmpeg y ffprobe estén instalados y disponibles en el PATH. AERO no los instala ni actualiza. No se ha probado una descarga real durante la entrega.
+- En **Descargas**, pulsa **Preparar descargas** en Windows x64 para instalar o actualizar yt-dlp. AERO instala también Deno, FFmpeg y ffprobe si faltan. Comprueba el SHA-256 publicado en GitHub para cada paquete oficial antes de guardarlo en la subcarpeta `tools` de los datos de AERO. Las instalaciones del sistema se conservan. Se necesita internet y hasta 300 MB de descarga para una instalación nueva.
+- Pega uno o varios enlaces públicos separados por espacios y elige una resolución preferida para MP4, MKV o WebM, o extrae MP3, M4A, FLAC, WAV, OGG u Opus. AERO procesa un elemento por enlace y guarda el resultado en la carpeta de destino. Solo para contenido propio o autorizado. La compatibilidad depende de la página, el contenido y el motor. No se importan sesiones del navegador. La aplicación no desbloquea vídeos privados ni contenido protegido por DRM. Si un enlace devuelve un error de acceso, comprueba los permisos y actualiza el motor.
 
 ## Límites de la alfa
 
 Todavía faltan BitTorrent, PDF y OCR, HEIC y AVIF, edición ofimática con maquetación y presentaciones, editor de vídeo multipista, capas y herramientas avanzadas de Paint, edición de etiquetas, formatos de archivo adicionales como RAR y 7Z, imágenes de disco, Mica en Fluent, teclas multimedia globales, atajos configurables, integración con el Explorador, bandeja, instancia única, actualizaciones verificadas y desinstalador integrado. El tema Glass usa un fondo ahumado y paneles translúcidos. El desenfoque de escritorio depende de la compatibilidad con los efectos de composición de Windows. Los objetivos de rendimiento y la accesibilidad completa por teclado están pendientes. La aplicación no está traducida a los demás idiomas del encargo.
 
-GitHub Pages sirve la carpeta `website/`. La verificación de CI se ejecuta en Windows, Linux y macOS. El paquete público de esta alfa es para Windows x64. La rama 1.x conserva la última distribución estable para Linux y macOS.
+GitHub Pages sirve la carpeta `website/`. Las pruebas opcionales de descarga se documentan en `tests/download.rs`. La verificación de CI se ejecuta en Windows, Linux y macOS. El paquete público de esta alfa es para Windows x64. La rama 1.x conserva la última distribución estable para Linux y macOS.
 
 ## Compilación y verificación
 

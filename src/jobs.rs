@@ -20,7 +20,7 @@ pub enum Job {
     Zip(Vec<PathBuf>, String),
     Tar(Vec<PathBuf>),
     Extract(PathBuf, String),
-    Download(String, String),
+    Download(String, String, u16),
 }
 impl Job {
     pub fn label(&self) -> String {
@@ -29,7 +29,7 @@ impl Job {
             Self::Zip(p, _) => format!("Comprimir {} archivos en ZIP", p.len()),
             Self::Tar(p) => format!("Comprimir {} archivos en TAR.GZ", p.len()),
             Self::Extract(p, _) => format!("Extraer {}", title(p)),
-            Self::Download(_, f) => format!("Descargar {f}"),
+            Self::Download(_, f, _) => format!("Descargar {f}"),
         }
     }
 }
@@ -301,6 +301,50 @@ pub fn check_link(link: &str) -> Result<()> {
     );
     Ok(())
 }
+fn download_error(error: &str, tool: &Path) -> anyhow::Error {
+    let s = error.to_lowercase();
+    let message = if s.contains("cancelada") {
+        "Operación cancelada"
+    } else if s.contains("private video")
+        || s.contains("sign in")
+        || s.contains("log in")
+        || s.contains("members-only")
+        || s.contains("age-restricted")
+    {
+        "El sitio requiere acceso con cuenta, verificación o permisos. Prueba con un enlace público."
+    } else if s.contains("403")
+        || s.contains("challenge")
+        || s.contains("javascript")
+        || s.contains("signature extraction")
+    {
+        "El sitio rechazó la descarga. Pulsa «Preparar descargas» para actualizar yt-dlp y comprobar Deno. Si persiste, el sitio puede restringir el acceso."
+    } else if s.contains("unavailable format")
+        || s.contains("requested format")
+        || s.contains("no video formats")
+    {
+        "No se encontró esa pista. Prueba otro formato o actualiza el motor en Descargas."
+    } else if s.contains("unsupported url") {
+        "El motor no reconoce esta página. Pega el enlace directo a un vídeo o una canción compatible."
+    } else if s.contains("not available in your country") || s.contains("geo restricted") {
+        "Este contenido tiene restricciones regionales."
+    } else if s.contains("timed out") || s.contains("resolve") || s.contains("connection") {
+        "No se pudo conectar. Comprueba tu conexión y reintenta la tarea."
+    } else if s.contains("429") {
+        "El sitio está limitando las solicitudes. Espera antes de volver a intentarlo."
+    } else if s.contains("unavailable") || s.contains("removed") {
+        "El sitio indica que este contenido no está disponible."
+    } else if s.contains("ffmpeg") || s.contains("postprocessing") {
+        "Error al preparar el formato. Comprueba FFmpeg y ffprobe o prueba con MKV."
+    } else if s.contains("disk") || s.contains("space left") {
+        "No hay espacio suficiente en la carpeta de destino."
+    } else if !tool.is_file() {
+        "Falta el motor. Pulsa «Preparar descargas»."
+    } else {
+        "La descarga falló. Actualiza el motor y comprueba el enlace y la carpeta de destino."
+    };
+    // Do not write signed URLs, tokens or local paths from external tools to history.
+    anyhow::anyhow!("{message}")
+}
 async fn command(
     cmd: &mut tokio::process::Command,
     progress: &Progress,
@@ -420,47 +464,101 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
             }
             (target, name)
         }
-        Job::Download(link, fmt) => {
+        Job::Download(link, fmt, height) => {
             check_link(&link)?;
+            let audio = FORMATS[4..10].contains(&fmt.as_str());
+            ensure!(
+                audio || FORMATS[..3].contains(&fmt.as_str()),
+                "Formato de descarga no válido"
+            );
+            let tool = crate::tools::locate("yt-dlp")
+                .context("Pulsa «Preparar descargas» para instalar yt-dlp.")?;
+            let ff = crate::tools::locate("ffmpeg")
+                .context("Pulsa «Preparar descargas» para instalar FFmpeg.")?;
+            ensure!(
+                crate::tools::locate("ffprobe").is_some(),
+                "Falta ffprobe. Pulsa «Preparar descargas»."
+            );
+            // Invoke absolute paths even when the desktop has a stale PATH after WinGet.
             let mut dl = process("yt-dlp");
-            dl.current_dir(tmp.path()).args([
-                "--ignore-config",
-                "--no-playlist",
-                "--no-overwrites",
-                "--no-warnings",
-                "--newline",
-                "--no-cache-dir",
-                "--restrict-filenames",
-                "-o",
-                "%(title).120B [%(id)s].%(ext)s",
-            ]);
-            let format = fmt.to_lowercase();
-            if FORMATS[..3].contains(&fmt.as_str()) {
+            dl.current_dir(tmp.path())
+                .args([
+                    "--ignore-config",
+                    "--no-plugin-dirs",
+                    "--no-update",
+                    "--no-playlist",
+                    "--playlist-end",
+                    "1",
+                    "--no-overwrites",
+                    "--no-cache-dir",
+                    "--windows-filenames",
+                    "--encoding",
+                    "utf-8",
+                    "--newline",
+                    "--progress",
+                    "--socket-timeout",
+                    "20",
+                    "--retries",
+                    "3",
+                    "--fragment-retries",
+                    "3",
+                    "--abort-on-unavailable-fragments",
+                    "--ffmpeg-location",
+                ])
+                .arg(ff)
+                .args(["-o", "%(title).105B [%(id).32B].%(ext)s"]);
+            if let Some(deno) = crate::tools::locate("deno") {
+                let mut spec = std::ffi::OsString::from("deno:");
+                spec.push(deno);
+                dl.arg("--js-runtimes").arg(spec);
+            } else if let Some(node) = crate::tools::locate("node") {
+                let mut spec = std::ffi::OsString::from("node:");
+                spec.push(node);
+                dl.arg("--js-runtimes").arg(spec);
+            }
+            let format = fmt.to_ascii_lowercase();
+            if audio {
                 dl.args([
                     "-f",
-                    "bv*+ba/b",
-                    "--merge-output-format",
-                    &format,
-                    "--remux-video",
-                    &format,
-                ]);
-            } else {
-                ensure!(FORMATS[4..10].contains(&fmt.as_str()), "Formato no válido");
-                dl.args([
+                    "ba/b",
                     "-x",
                     "--audio-format",
                     if format == "ogg" { "vorbis" } else { &format },
                     "--audio-quality",
                     "0",
                 ]);
+            } else {
+                let resolution = if height == 0 {
+                    "res".to_string()
+                } else {
+                    format!("res:{height}")
+                };
+                let prefer = match format.as_str() {
+                    "mp4" => ",ext:mp4:m4a",
+                    "webm" => ",ext:webm:webm",
+                    _ => "",
+                };
+                dl.args([
+                    "-f",
+                    "bv*+ba/b/bv",
+                    "-S",
+                    &format!("{resolution},fps{prefer}"),
+                    "--merge-output-format",
+                    "mkv",
+                ]);
+                if format == "webm" {
+                    dl.args(["--recode-video", "webm"]);
+                } else {
+                    dl.args(["--remux-video", &format]);
+                }
             }
             dl.arg("--").arg(link.trim());
-            command(&mut dl, &progress, 0.).await?;
-            let p = fs::read_dir(tmp.path())?
-                .flatten()
-                .map(|e| e.path())
-                .find(|p| p.is_file() && FORMATS.contains(&ext(p).to_uppercase().as_str()))
-                .context("No se obtuvo un archivo multimedia")?;
+            command(&mut dl, &progress, 0.)
+                .await
+                .map_err(|e| download_error(&e.to_string(), &tool))?;
+            let p=fs::read_dir(tmp.path())?.flatten().map(|e|e.path())
+                .find(|p|p.is_file()&&ext(p)==format)
+                .context("El motor no devolvió el formato pedido. Comprueba que el enlace contiene esa pista.")?;
             let name = p
                 .file_name()
                 .context("Falta el nombre")?
