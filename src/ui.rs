@@ -149,11 +149,7 @@ impl App {
                 text_color: Some(i.text),
                 ..Default::default()
             });
-        let mut layers = if i.skin == 1 {
-            stack![glass::background(radius, i), body]
-        } else {
-            stack![body]
-        };
+        let mut layers = stack![body];
         if self.d.help {
             let guide=column![icon("logo",40.,i.accent),text("Bienvenido a AERO").font(BOLD).size(26),text("Abre un archivo con Ctrl + O o arrástralo aquí. Añade una carpeta para indexar música y vídeo. Ctrl + K busca en todas las secciones.").size(16),i.btn("check","Entendido",desk::Action::Help.into(),Solid)].spacing(20);
             layers = layers.push(w::opaque(
@@ -434,6 +430,11 @@ impl App {
         let banner: El = if art {
             stack![
                 w::image(self.banner())
+                    .opacity(if i.skin == 1 {
+                        0.24 + 0.20 * i.glass
+                    } else {
+                        1.
+                    })
                     .width(Fill)
                     .height(tall)
                     .content_fit(ContentFit::Cover)
@@ -697,7 +698,7 @@ impl App {
         .style(move |_| {
             surface(
                 if i.skin == 1 {
-                    alpha(i.surface, 0.62)
+                    alpha(i.surface, 0.09 + 0.18 * i.glass)
                 } else {
                     i.surface
                 },

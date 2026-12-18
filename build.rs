@@ -63,8 +63,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             format!(
                 r#"1 ICON "{}"
 1 VERSIONINFO
-FILEVERSION 2,0,0,5
-PRODUCTVERSION 2,0,0,5
+FILEVERSION 2,0,0,6
+PRODUCTVERSION 2,0,0,6
 FILEFLAGS 0x2L
 FILEOS 0x40004L
 FILETYPE 0x1L
@@ -75,10 +75,10 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "David Seva Gonzalvez (ElTal74)"
    VALUE "FileDescription", "AERO Player"
-   VALUE "FileVersion", "2.0.0-alpha.5"
+   VALUE "FileVersion", "2.0.0-alpha.6"
    VALUE "LegalCopyright", "Copyright 2026 David Seva Gonzalvez"
    VALUE "ProductName", "AERO Player"
-   VALUE "ProductVersion", "2.0.0-alpha.5"
+   VALUE "ProductVersion", "2.0.0-alpha.6"
   END
  END
  BLOCK "VarFileInfo"

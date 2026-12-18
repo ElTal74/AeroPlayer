@@ -1,10 +1,10 @@
-# AERO Player 2.0.0 Alpha 5 · Windows, Linux y macOS
+# AERO Player 2.0.0 Alpha 6 · Windows, Linux y macOS
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
 Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edición de desarrollo está en español de España. No envía telemetría ni muestra publicidad.
 
-[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.5) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
+[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.6) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
 
 ![AERO Player en Ónix](website/0-home.png)
 
@@ -12,12 +12,12 @@ Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edició
 
 | Archivo | Uso |
 | --- | --- |
-| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/setup.exe) | Instalar para tu cuenta de Windows |
-| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
-| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Windows-x64.zip) | Usar la versión portable |
-| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
-| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-macOS-arm64.zip) | macOS con Apple silicon |
-| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/SHA256SUMS-all.txt) | Verificar las descargas |
+| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/setup.exe) | Instalar para tu cuenta de Windows |
+| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
+| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Windows-x64.zip) | Usar la versión portable |
+| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
+| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-macOS-arm64.zip) | macOS con Apple silicon |
+| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/SHA256SUMS-all.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 
@@ -68,7 +68,7 @@ La reescritura se instala en una carpeta independiente y guarda los datos por se
 
 ## Límites de la alfa
 
-Siguen pendientes las suites completas de edición ofimática, de imagen y de vídeo multipista, OCR con reconstrucción de maquetación, búsqueda y miniaturas PDF, gestión avanzada de etiquetas, edición de archivos comprimidos existentes, creación de RAR, montaje de discos, controles multimedia globales, atajos configurables, bandeja, instancia única y las demás traducciones. Algunas acciones del menú contextual admiten un único archivo. Se puede usar la cola de la aplicación para procesar varios. La interfaz y las integraciones siguen en pruebas. El tema Liquid Glass usa un fondo translúcido, reflejos y refracción del fondo de la aplicación. En Windows 11 con efectos de transparencia activos y composición compatible, solicita el desenfoque nativo del escritorio. La intensidad del fondo depende de Windows y de la GPU. Los objetivos de rendimiento y la accesibilidad completa por teclado están pendientes. La aplicación no está traducida a los demás idiomas del encargo.
+Siguen pendientes las suites completas de edición ofimática, de imagen y de vídeo multipista, OCR con reconstrucción de maquetación, búsqueda y miniaturas PDF, gestión avanzada de etiquetas, edición de archivos comprimidos existentes, creación de RAR, montaje de discos, controles multimedia globales, atajos configurables, bandeja, instancia única y las demás traducciones. Algunas acciones del menú contextual admiten un único archivo. Se puede usar la cola de la aplicación para procesar varios. La interfaz y las integraciones siguen en pruebas. El tema Liquid Glass usa un fondo translúcido, reflejos sutiles y el fondo real de Windows cuando el sistema lo permite. En Windows 11 con efectos de transparencia activos y composición compatible, solicita el desenfoque nativo del escritorio. La intensidad del fondo depende de Windows y de la GPU. Los objetivos de rendimiento y la accesibilidad completa por teclado están pendientes. La aplicación no está traducida a los demás idiomas del encargo.
 
 GitHub Pages sirve la carpeta `website/`. Las pruebas opcionales de descarga se documentan en `tests/download.rs`. La verificación de CI se ejecuta en Windows, Linux y macOS. Al finalizar una publicación, `.github/scripts/pages.mjs` comprueba la lista de paquetes de GitHub y actualiza los enlaces de los siete idiomas al generar la web. Los paquetes para Linux x64 y macOS con Apple silicon se generan desde la misma etiqueta que los ejecutables de Windows. La rama 1.x conserva la distribución estable.
 

@@ -1,4 +1,6 @@
-# AERO Player 2 · Alpha 5
+# AERO Player 2 · Alpha 6
+
+Liquid Glass now lets the desktop show through the entire window on supported Windows systems. Adjust the glass opacity in **Ajustes › Apariencia**. The sidebar, playback controls and welcome panel share the same blurred backdrop. Photos, album covers and video keep their original contrast.
 
 The Albums tab now shows your collection as a grid of covers. Open an album to browse its tracks or start playback from any song. AERO looks for embedded artwork and local cover files. Artwork loads in the background, one page at a time.
 

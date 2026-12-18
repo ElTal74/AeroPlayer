@@ -178,7 +178,7 @@ impl Ink {
             r: 0.03 + k * a.r,
             g: 0.045 + k * a.g,
             b: 0.075 + k * a.b,
-            a: 0.28 + 0.24 * self.glass,
+            a: 0.14 + 0.64 * self.glass,
         };
         Gradient::Linear(
             gradient::Linear::new(Radians(2.26))

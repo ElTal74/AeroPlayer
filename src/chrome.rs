@@ -11,14 +11,46 @@ pub fn position() -> window::Position {
 }
 
 #[cfg(windows)]
+fn desktop_glass(hwnd: isize, enabled: bool) -> bool {
+    // The default Windows 11 system backdrop uses the system tint. Use a
+    // low-opacity acrylic accent so the entire client area shows the desktop.
+    #[repr(C)]
+    struct Attribute {
+        kind: u32,
+        data: *const u32,
+        length: usize,
+    }
+    #[link(name = "user32", kind = "raw-dylib")]
+    unsafe extern "system" {
+        fn SetWindowCompositionAttribute(hwnd: isize, attribute: *const Attribute) -> i32;
+    }
+    const WINDOW_ACCENT_POLICY: u32 = 19;
+    const ACRYLIC: u32 = 4;
+    let policy = [if enabled { ACRYLIC } else { 0 }, 0, 0x26161410, 0];
+    let attribute = Attribute {
+        kind: WINDOW_ACCENT_POLICY,
+        data: policy.as_ptr(),
+        length: std::mem::size_of_val(&policy),
+    };
+    // SAFETY: the live HWND and policy buffer are valid for this synchronous call.
+    unsafe { SetWindowCompositionAttribute(hwnd, &attribute) != 0 }
+}
+
+#[cfg(windows)]
 pub fn material(glass: bool) -> Work {
     window::oldest().then(move |id| {
         let Some(id) = id else { return Task::none() };
         window::run(id, move |w| {
+            if let Ok(handle) = w.window_handle()
+                && let raw_window_handle::RawWindowHandle::Win32(win) = handle.as_raw()
+                && desktop_glass(win.hwnd.get(), glass)
+                && glass
+            {
+                return;
+            }
             if glass {
-                // A uniform blur retains context when the user works on another display.
                 if window_vibrancy::apply_blur(w, Some((15, 22, 32, 26))).is_err() {
-                    let _ = window_vibrancy::apply_acrylic(w, Some((15, 22, 32, 145)));
+                    let _ = window_vibrancy::apply_acrylic(w, Some((15, 22, 32, 56)));
                 }
             } else {
                 let _ = window_vibrancy::clear_blur(w);
