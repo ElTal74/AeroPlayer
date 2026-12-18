@@ -1,3 +1,25 @@
+AERO Player 2.0.0-alpha.5 | 18 December 2026
+Windows 11 x64 | Ryzen 7 5800X3D | 16 logical processors | 32 GB RAM
+Local release build | 29,683,712 bytes | SHA-256 ab595a5468edddcc4e6e8d58f42ce7de6632363657ba0c942c14cb0ba3cf7a8e
+Source commit e43ad03dc5452fd7491f6c3a207b8afade00ef97
+
+Home | Onyx | 1220 x 798 | Balanced | tiny-skia
+cargo build --release --locked
+aero-player.exe --review --bench --long
+
+Run | First redraw requested (ms) | Working set (bytes) | Redraw events/s
+1   | 96                          | 45764608            | 1114.5
+2   | 94                          | 46452736            | 1172.2
+3   | 109                         | 45772800            | 1099.3
+
+The current site shows the median request time and working set in decimal MB.
+The first request precedes the fully rendered frame. Redraw events count calls
+in a continuous repaint test, not visible frames or video playback speed.
+Working set was sampled at roughly 6.8 seconds. The published Windows binary
+is built independently by GitHub from the same tag. Results depend on the PC.
+
+Historical comparison | Alpha 3 vs. Alpha 4
+
 AERO Player 2.0.0-alpha.4 | 17 December 2026
 Windows 11 x64 | Ryzen 7 5800X3D | 16 logical processors | 32 GB RAM
 Local release build | 29,298,688 bytes | SHA-256 37c5ff3d1651438e192fa4c85942a23d6f116a507be87ec3752dba81f524dd68
@@ -12,7 +34,7 @@ Run | First redraw requested (ms) | Working set (bytes)
 2   | 113                         | 46395392
 3   | 109                         | 46555136
 
-The page shows medians in decimal MB. The redraw interval starts at main()
+The Alpha 4 page showed medians in decimal MB. The redraw interval starts at main()
 and ends at the first frame notification. Asset decoding, file loading and
 time until the window accepts user input can extend beyond this point.
 Working set was sampled during continuous redraws at roughly 6.8 seconds.

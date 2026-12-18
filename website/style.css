@@ -61,7 +61,7 @@ em{display:inline-block;width:3px;height:3px;border-radius:50%;background:#fff8;
 .gallery label:hover{color:white}
 .shots{width:100%;margin-top:24px;background:#0d0d10;aspect-ratio:1220/798;border-radius:9px;box-shadow:0 20px 60px #0006,0 0 0 1px #ffffff25;overflow:hidden}
 .shots a{display:none}.shots img{display:block;width:100%;height:auto}
-#t0:checked~.shots a:nth-child(1),#t1:checked~.shots a:nth-child(2),#t2:checked~.shots a:nth-child(3),#t3:checked~.shots a:nth-child(4){display:block;cursor:zoom-in}
+#t0:checked~.shots a:nth-child(1),#t1:checked~.shots a:nth-child(2),#t2:checked~.shots a:nth-child(3),#t3:checked~.shots a:nth-child(4),#t4:checked~.shots a:nth-child(5),#t5:checked~.shots a:nth-child(6){display:block;cursor:zoom-in}
 .grid,.measures{display:grid;grid-template-columns:repeat(3,1fr);gap:50px 5%;margin-top:50px}
 .grid svg{color:#bac4dc}
 h3{font-size:21px;letter-spacing:-.027em;font-weight:600;line-height:1.25;margin:14px 0 9px}
