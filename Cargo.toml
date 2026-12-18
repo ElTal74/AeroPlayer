@@ -1,6 +1,6 @@
 [package]
 name = "aero-player"
-version = "2.0.0-alpha.4"
+version = "2.0.0-alpha.5"
 edition = "2024"
 authors = ["David Seva Gonzalvez (ElTal74)"]
 license = "GPL-3.0-or-later"
@@ -42,6 +42,10 @@ url = "2"
 tar = "0.4"
 flate2 = "1"
 sha2 = "0.10.9"
+
+[dev-dependencies]
+iced_tiny_skia = { version = "0.14.1", features = ["svg"] }
+tiny-skia = {version = "0.11", default-features = false, features = ["std"]}
 
 [profile.dev]
 debug = 0

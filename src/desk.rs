@@ -428,7 +428,12 @@ impl App {
             A::Scanned(res) => {
                 self.d.scanning = false;
                 match res {
-                    Ok(v) => self.library = v,
+                    Ok(v) => {
+                        self.library = v;
+                        if self.page == Library && self.tab == 3 {
+                            return self.rebuild_albums();
+                        }
+                    }
                     Err(s) => self.note(s),
                 }
             }
@@ -924,6 +929,9 @@ impl App {
                 self.d.results.clear()
             }
             A::Sort(n) => {
+                if self.tab == 3 && self.page == Library {
+                    return Task::none();
+                }
                 self.d.reverse = n == self.d.sort && !self.d.reverse;
                 self.d.sort = n;
                 self.library.sort_by_cached_key(|i| match n {

@@ -141,6 +141,15 @@ pub struct Item {
     pub title: String,
     pub artist: String,
     pub album: String,
+    #[serde(default)]
+    pub album_artist: String,
+    #[serde(default)]
+    pub disc: Option<u32>,
+    #[serde(default)]
+    pub track: Option<u32>,
+    // None marks an older index. It can still be displayed before a rescan.
+    #[serde(default)]
+    pub embedded: Option<bool>,
     pub duration: f32,
     pub size: u64,
     pub modified: u64,
@@ -175,17 +184,28 @@ impl Item {
                     .into_owned();
             }
         }
+        if metadata && s.kind == Kind::Audio {
+            s.embedded = Some(false);
+        }
         if metadata
             && s.kind == Kind::Audio
             && let Ok(f) = lofty::read_from_path(p)
         {
             s.duration = f.properties().duration().as_secs_f32();
+            s.embedded = Some(f.tags().iter().any(|tag| !tag.pictures().is_empty()));
             if let Some(tag) = f.primary_tag().or_else(|| f.first_tag()) {
                 if let Some(t) = tag.title() {
                     s.title = t.into_owned()
                 }
                 s.artist = tag.artist().unwrap_or_default().into_owned();
                 s.album = tag.album().unwrap_or_default().into_owned();
+                s.album_artist = tag
+                    .get_string(lofty::tag::ItemKey::AlbumArtist)
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+                s.disc = tag.disk();
+                s.track = tag.track();
             }
         }
         s
@@ -358,7 +378,10 @@ pub fn library(
                         .and_then(|v| serde_json::from_str::<Item>(&v).ok());
                     if let Some(old) = cached {
                         let current = Item::read(&p, false);
-                        if old.modified == current.modified && old.size == current.size {
+                        if old.modified == current.modified
+                            && old.size == current.size
+                            && (old.kind != Kind::Audio || old.embedded.is_some())
+                        {
                             continue;
                         }
                     }

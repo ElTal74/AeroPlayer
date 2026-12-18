@@ -1,10 +1,10 @@
-# AERO Player 2.0.0 Alpha 4 · Windows, Linux y macOS
+# AERO Player 2.0.0 Alpha 5 · Windows, Linux y macOS
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
 Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edición de desarrollo está en español de España. No envía telemetría ni muestra publicidad.
 
-[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.4) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
+[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.5) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
 
 ![AERO Player en Ónix](website/0-home.png)
 
@@ -12,12 +12,12 @@ Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edició
 
 | Archivo | Uso |
 | --- | --- |
-| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/setup.exe) | Instalar para tu cuenta de Windows |
-| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
-| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Windows-x64.zip) | Usar la versión portable |
-| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
-| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-macOS-arm64.zip) | macOS con Apple silicon |
-| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/SHA256SUMS-all.txt) | Verificar las descargas |
+| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/setup.exe) | Instalar para tu cuenta de Windows |
+| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
+| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Windows-x64.zip) | Usar la versión portable |
+| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
+| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/AERO-macOS-arm64.zip) | macOS con Apple silicon |
+| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.5/SHA256SUMS-all.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 
@@ -31,9 +31,11 @@ La reescritura se instala en una carpeta independiente y guarda los datos por se
 4. Cambia entre Ónix, Liquid Glass y Fluent en Ajustes › Apariencia. Liquid Glass permite graduar la opacidad. Las esquinas de la ventana normal usan un radio sutil. Haz clic en el símbolo A de la esquina superior izquierda para plegar o desplegar el menú. El color personalizado acepta seis dígitos hexadecimales. Los ajustes se guardan al salir.
 5. Arrastra varios archivos al **Conversor**, elige el formato y revisa la carpeta de destino. Para recortar un vídeo escribe el inicio y final en segundos. La parte decimal usa punto. **Tareas** permite cancelar la cola y reintentar el último error.
 
-**Instalación para Windows.** Abre `setup.exe` y elige carpeta y estilo. Al actualizar una instalación compatible de AERO 2 se conservan los datos y el tema. El instalador añade un acceso en Inicio y permite elegir la integración con «Abrir con», el menú contextual y la vista rápida al iniciar sesión. Windows conserva las aplicaciones predeterminadas. Las asociaciones y el asistente de Vista rápida se pueden quitar en Ajustes › Sistema › Aplicar al Explorador. El desinstalador en Aplicaciones instaladas conserva tus preferencias y archivos.
+**Instalación para Windows.** Abre `setup.exe` y elige carpeta y estilo. Al actualizar una instalación compatible de AERO 2 se conservan los datos y el tema. El instalador comprueba el registro de Aplicaciones instaladas, añade un acceso en Inicio y permite crear otro en el escritorio. «Actualizar o reparar» conserva la biblioteca. También permite elegir la integración con «Abrir con», el menú contextual y la vista rápida al iniciar sesión. Windows conserva las aplicaciones predeterminadas. Las asociaciones y el asistente de Vista rápida se pueden quitar en Ajustes › Sistema › Aplicar al Explorador. El desinstalador en Aplicaciones instaladas conserva tus preferencias y archivos.
 
 **Actualizaciones.** Una instalación de AERO 2 consulta las publicaciones de GitHub al abrir la aplicación, como máximo una vez cada doce horas tras una comprobación correcta. Las versiones alfa aceptan versiones alfa más recientes y estables de la misma versión mayor. Las estables solo aceptan estables. El reproductor comprueba el SHA-256 indicado en la API de GitHub, sustituye el ejecutable y usa la nueva versión en el próximo inicio. Puedes desactivar esta función o comprobar ahora desde Ajustes › Sistema. La versión portable y la descarga directa se actualizan manualmente. El hash comprueba la integridad del archivo. Esta alfa carece de firma Authenticode y Windows puede advertir sobre el editor. No desactives la protección de Windows.
+
+**Álbumes.** En Biblioteca, abre Álbumes para ver las portadas. Selecciona una para ver sus pistas o reproducir el álbum. La búsqueda por canción muestra su álbum completo. Se usan las imágenes incrustadas y las portadas locales como `cover.jpg` o `folder.png`. En una biblioteca importada de la Alpha 4, pulsa «Volver a escanear» una vez para leer el artista de álbum y los números de disco y pista. Las canciones sin etiqueta de álbum se agrupan por carpeta.
 
 **Inicio y consumo.** Cambia el saludo, la fecha, los accesos, los recientes, las sesiones y el panel del equipo desde Ajustes › General. En Apariencia, las ondas de luz usan el color del tema y pueden ocultarse. Equilibrado usa tiny-skia en Windows, Ahorro reduce la frecuencia del espectro y GPU solicita wgpu al reiniciar. Puedes probarlo también con `--gpu`. Las [mediciones locales](https://eltal74.github.io/AeroPlayer/benchmark.txt) describen las condiciones del ensayo.
 

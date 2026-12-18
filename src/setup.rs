@@ -7,6 +7,10 @@ use iced::{
 };
 use std::io::Write;
 pub fn folder() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(path) = shell::registered_folder() {
+        return Some(path);
+    }
     directories::BaseDirs::new().map(|d| d.data_local_dir().join("Programs").join("AERO Player 2"))
 }
 pub fn installer_name(path: &Path) -> bool {
@@ -137,7 +141,22 @@ impl App {
             b = b
                 .push(text("Instalación completada").size(30).font(BOLD))
                 .push(text(p.display().to_string()))
-                .push(i.btn("check", "Cerrar", Msg::Exit, Mode::Solid));
+                .push(i.small("Disponible en Inicio y en Configuración › Aplicaciones instaladas."))
+                .push(
+                    row![
+                        i.btn("", "Cerrar", Msg::Exit, Mode::Plain),
+                        i.btn(
+                            "play",
+                            "Abrir AERO Player",
+                            Msg::LaunchInstalled,
+                            Mode::Solid
+                        )
+                    ]
+                    .spacing(10),
+                );
+        } else if self.installing {
+            b=b.push(text("Instalando AERO Player…").font(BOLD).size(28))
+                .push(i.small("Guardando la aplicación, registrándola en Windows y comprobando los accesos directos."));
         } else {
             let mut choices = row![].spacing(10);
             for (n, title) in SKINS.iter().enumerate() {
@@ -180,7 +199,63 @@ impl App {
             )
             .padding(18)
             .style(move |_| i.panel());
-            b=b.push(text("Elige tu estilo").font(BOLD).size(30)).push(choices).push(preview).push(self.replace_existing.then(||i.small("Se conservarán el tema y los datos de tu instalación actual."))).push(line(i)).push(i.small("Solo para tu cuenta. Puedes elegir las aplicaciones predeterminadas en Windows.")).push(iced::widget::toggler(self.associations).label("Añadir a Abrir con y al menú contextual").on_toggle(|_|Msg::Toggle("associations"))).push(iced::widget::toggler(self.hotkeys).label("Iniciar Vista rápida con Windows · Espacio en el Explorador").on_toggle(|_|Msg::Toggle("keys"))).push(row![text(short(&self.location.display().to_string(),56)).size(14),h(),i.btn("folder","Cambiar",Msg::Location,Mode::Soft)].align_y(Center)).push(row![h(),i.btn("download",if self.installing{"Instalando…"}else if self.replace_existing{"Actualizar AERO Player"}else{"Instalar AERO Player"},Msg::Install,Mode::Solid)]);
+            if self.replace_existing {
+                b=b.push(text("Actualizar o reparar").font(BOLD).size(30))
+                  .push(i.small("Conservaremos tus preferencias y tu biblioteca. También se repararán el registro de Windows y los accesos directos."));
+            } else {
+                b = b
+                    .push(text("Elige tu estilo").font(BOLD).size(30))
+                    .push(choices)
+                    .push(preview);
+            }
+            b = b
+                .push(line(i))
+                .push(i.small(
+                    "Para tu cuenta de Windows · Incluye un acceso en Inicio y un desinstalador.",
+                ))
+                .push(
+                    iced::widget::toggler(self.desktop_link)
+                        .label("Crear acceso directo en el escritorio")
+                        .on_toggle(|_| Msg::Toggle("desktop")),
+                )
+                .push(
+                    iced::widget::toggler(self.associations)
+                        .label("Añadir a Abrir con y al menú contextual")
+                        .on_toggle(|_| Msg::Toggle("associations")),
+                )
+                .push(
+                    iced::widget::toggler(self.hotkeys)
+                        .label("Iniciar Vista rápida con Windows · Espacio en el Explorador")
+                        .on_toggle(|_| Msg::Toggle("keys")),
+                )
+                .push(
+                    row![
+                        text(short(&self.location.display().to_string(), 56)).size(14),
+                        h(),
+                        i.btn("folder", "Cambiar", Msg::Location, Mode::Soft)
+                    ]
+                    .align_y(Center),
+                )
+                .push(self.install_error.as_ref().map(|message| {
+                    text(format!("Instalación incompleta. {message}"))
+                        .size(15)
+                        .font(SEMI)
+                }))
+                .push(row![
+                    h(),
+                    i.btn(
+                        "download",
+                        if self.install_error.is_some() {
+                            "Reintentar"
+                        } else if self.replace_existing {
+                            "Actualizar o reparar"
+                        } else {
+                            "Instalar AERO Player"
+                        },
+                        Msg::Install,
+                        Mode::Solid
+                    )
+                ]);
         }
         iced::widget::scrollable(
             center(container(b).max_width(720).padding(34).width(Fill))

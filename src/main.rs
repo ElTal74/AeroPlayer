@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod albums;
 mod chrome;
 mod desk;
 mod glass;
@@ -73,6 +74,10 @@ impl Page {
 }
 #[derive(Debug, Clone)]
 enum Msg {
+    AlbumArt(Arc<()>, usize, Option<Handle>),
+    AlbumPage(usize),
+    Album(Option<usize>),
+    AlbumPlay(usize),
     QueueIndex(usize),
     ListIndex(usize),
     Frame(Instant),
@@ -86,6 +91,7 @@ enum Msg {
     #[cfg(windows)]
     Updated(Result<String, String>),
     Install,
+    LaunchInstalled,
     Location,
     Located(PathBuf),
     Installed(Result<PathBuf, String>),
@@ -141,6 +147,8 @@ struct App {
     update_message: String,
     location: PathBuf,
     installing: bool,
+    desktop_link: bool,
+    install_error: Option<String>,
     replace_existing: bool,
     installed: Option<PathBuf>,
     d: desk::Desk,
@@ -175,6 +183,7 @@ struct App {
     frame: audio::Frame,
     lyrics: Vec<(f32, String)>,
     library: Vec<Item>,
+    albums: albums::Shelf,
     dir: Option<PathBuf>,
     files: Vec<Item>,
     cancel: Arc<AtomicBool>,
@@ -230,7 +239,14 @@ fn main() -> iced::Result {
     }
     let preview = std::env::args_os().any(|a| a == "--quick");
     iced::application(App::new, App::update, App::view)
-        .title("AERO Player")
+        .title(|app: &App| {
+            if app.setup {
+                "Instalar AERO Player 2"
+            } else {
+                "AERO Player"
+            }
+            .to_owned()
+        })
         .theme(App::theme)
         .style(|app, _| iced::theme::Style {
             background_color: iced::Color::TRANSPARENT,
@@ -271,6 +287,10 @@ impl App {
         let review = args.iter().any(|a| a == "--review");
         let root = data_root(review);
         let setup = setup::requested() || args.iter().any(|a| a == "--setup");
+        #[cfg(windows)]
+        if !setup && !review && shell::installed() {
+            let _ = shell::refresh_version();
+        }
         let mut prefs = if review || setup {
             model::Settings::default()
         } else {
@@ -281,7 +301,11 @@ impl App {
         }
         if review {
             prefs.volume = 0.;
-            prefs.tutorial = false
+            prefs.tutorial = false;
+            if args.iter().any(|a| a == "--equipment") {
+                prefs.sessions = false;
+                prefs.shortcuts = false;
+            }
         }
         if args.iter().any(|s| s == "--glass" || s == "--aero") {
             prefs.skin = 1
@@ -321,6 +345,11 @@ impl App {
         };
         #[cfg(not(windows))]
         let (associations, hotkeys) = (false, false);
+        let location = if setup {
+            setup::folder().unwrap_or_default()
+        } else {
+            PathBuf::new()
+        };
         let mut app = Self {
             quick_file: None,
             associations,
@@ -331,9 +360,11 @@ impl App {
             first: None,
             frames: 0,
             setup,
-            location: setup::folder().unwrap_or_default(),
+            replace_existing: setup && setup::previous(&location),
+            location,
             installing: false,
-            replace_existing: setup && setup::folder().is_some_and(|p| setup::previous(&p)),
+            desktop_link: true,
+            install_error: None,
             installed: None,
             d: desk::Desk::new(),
             root,
@@ -367,6 +398,7 @@ impl App {
             frame: Default::default(),
             lyrics: vec![],
             library: vec![],
+            albums: Default::default(),
             dir: None,
             files: vec![],
             cancel: Arc::default(),
@@ -398,7 +430,11 @@ impl App {
                 app.update(Msg::Open(p))
             }
         });
-        let lib = if quick || app.prefs.folders.is_empty() {
+        let lib = if review && page == Library && args.iter().any(|a| a == "--albums") {
+            app.tab = 3;
+            app.prefs.folders = vec![app.root.join("album-fixture")];
+            app.scan(true)
+        } else if quick || app.prefs.folders.is_empty() {
             Task::none()
         } else {
             app.scan(false)
@@ -567,6 +603,7 @@ impl App {
             }
         }
         if self.page != p {
+            self.albums = Default::default();
             self.d.quick = false;
             self.d.limit = 100;
             self.past.push(self.page);
@@ -653,6 +690,7 @@ impl App {
                 );
             }
             Msg::Located(p) => {
+                self.install_error = None;
                 self.replace_existing = setup::previous(&p);
                 self.location = p
             }
@@ -737,14 +775,24 @@ impl App {
                     let upgrade = self.replace_existing;
                     let (skin, v) = (self.prefs.skin, self.prefs.variant);
                     self.installing = true;
+                    self.install_error = None;
+                    #[cfg(windows)]
+                    let (desktop, assoc, keys) =
+                        (self.desktop_link, self.associations, self.hotkeys);
                     return Task::perform(
                         async move {
-                            tokio::task::spawn_blocking(move || {
-                                if upgrade {
+                            tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+                                let app = if upgrade {
                                     setup::upgrade(&std::env::current_exe()?, &dest)
                                 } else {
                                     setup::install(&std::env::current_exe()?, &dest, skin, v)
+                                }?;
+                                #[cfg(windows)]
+                                {
+                                    shell::register_install(&app, desktop)?;
+                                    shell::configure(&app, assoc, keys)?;
                                 }
+                                Ok(app)
                             })
                             .await
                             .map_err(|e| e.to_string())
@@ -757,14 +805,19 @@ impl App {
             Msg::Installed(r) => {
                 self.installing = false;
                 match r {
-                    Ok(p) => {
-                        #[cfg(windows)]
-                        if let Err(e) = shell::configure(&p, self.associations, self.hotkeys) {
-                            self.note(format!("Instalado. Error de integración · {e}"))
-                        }
-                        self.installed = Some(p)
+                    Ok(p) => self.installed = Some(p),
+                    Err(e) => {
+                        self.replace_existing = setup::previous(&self.location);
+                        self.install_error = Some(e);
                     }
-                    Err(e) => self.note(e),
+                }
+            }
+            Msg::LaunchInstalled => {
+                if let Some(exe) = &self.installed {
+                    match std::process::Command::new(exe).spawn() {
+                        Ok(_) => return iced::exit(),
+                        Err(e) => self.note(e.to_string()),
+                    }
                 }
             }
 
@@ -843,7 +896,13 @@ impl App {
                     return iced::widget::operation::focus("query");
                 }
             }
+            Msg::Back
+                if self.page == Library && self.tab == 3 && self.albums.selected.is_some() =>
+            {
+                self.albums.selected = None;
+            }
             Msg::Back => {
+                self.albums = Default::default();
                 if let Some(p) = self.past.pop() {
                     self.future.push(self.page);
                     self.page = p;
@@ -852,6 +911,7 @@ impl App {
                 }
             }
             Msg::Forward => {
+                self.albums = Default::default();
                 if let Some(p) = self.future.pop() {
                     self.past.push(self.page);
                     self.page = p;
@@ -1094,6 +1154,7 @@ impl App {
                     "torrents" => &mut self.prefs.torrents,
                     "updates" => &mut self.prefs.updates,
                     "associations" => &mut self.associations,
+                    "desktop" => &mut self.desktop_link,
                     "keys" => &mut self.hotkeys,
                     "art" => &mut self.prefs.show_art,
                     "sessions" => &mut self.prefs.sessions,
@@ -1112,8 +1173,49 @@ impl App {
                     }
                 }
             }
-            Msg::Query(s) => self.query = s,
-            Msg::Tab(i) => self.tab = i,
+            Msg::AlbumArt(key, id, handle) => {
+                return self.albums.finish(key, id, handle, &self.library);
+            }
+            Msg::AlbumPage(n) => {
+                if n < self.albums.pages() {
+                    self.albums.page = n;
+                    return self.albums.load(&self.library);
+                }
+            }
+            Msg::Album(n) => {
+                self.albums.selected = n;
+                self.d.limit = 100
+            }
+            Msg::AlbumPlay(n) => {
+                if let Some(id) = self.albums.selected
+                    && let Some(a) = self.albums.albums.get(id)
+                    && n < a.tracks.len()
+                {
+                    let queue = a
+                        .tracks
+                        .iter()
+                        .map(|&idx| self.library[idx].path.clone())
+                        .collect();
+                    return self.update(Msg::PlaySet(queue, n));
+                }
+            }
+            Msg::Query(s) => {
+                self.query = s;
+                if self.page == Library && self.tab == 3 {
+                    self.albums.filter(&self.library, &self.query);
+                    return self.albums.load(&self.library);
+                }
+            }
+            Msg::Tab(i) => {
+                self.tab = i;
+                if self.page == Library {
+                    self.d.limit = 100;
+                    self.albums = Default::default();
+                    if i == 3 {
+                        return self.rebuild_albums();
+                    }
+                }
+            }
             Msg::Dismiss => {
                 self.toast = None;
                 self.d.quick = self.quick_file.is_some()

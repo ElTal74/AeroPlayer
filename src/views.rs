@@ -118,24 +118,238 @@ impl App {
                 -1.,
             ));
         let mut disks = column![].spacing(12);
+        let name_width = s
+            .disks
+            .iter()
+            .map(|(name, _, _)| name.chars().count())
+            .max()
+            .unwrap_or(3)
+            .clamp(3, 14);
         for (name, free, total) in &s.disks {
             if *total > 0 {
                 disks = disks.push(
                     row![
                         icon("folder", 17., i.sub),
-                        text(short(name, 30)).size(14).width(180),
+                        text(short(name, name_width))
+                            .size(14)
+                            .font(SEMI)
+                            .width((name_width * 9 + 3) as f32),
                         w::progress_bar(0.0..=1., 1. - *free as f32 / *total as f32)
                             .length(Fill)
                             .girth(5),
                         i.small(format!("{} libres de {}", bytes(*free), bytes(*total)))
                             .width(190)
                     ]
-                    .spacing(14)
+                    .spacing(10)
                     .align_y(Center),
                 )
             }
         }
         column![r, disks].spacing(19).into()
+    }
+    fn album_cover(&self, id: usize, edge: f32) -> El<'_> {
+        if let Some(Some(handle)) = self.albums.art.get(&id) {
+            return w::image(handle.clone())
+                .width(edge)
+                .height(edge)
+                .content_fit(ContentFit::Cover)
+                .border_radius(12)
+                .into();
+        }
+        let title = &self.albums.albums[id].title;
+        let tint = ["#96c9b0", "#d2ab89", "#9ca8d0", "#c99eae", "#b5c2c9"]
+            [title.bytes().map(usize::from).sum::<usize>() % 5];
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <defs><linearGradient id="s" x2="1" y2="1"><stop stop-color="{tint}" stop-opacity=".45"/><stop offset="1" stop-color="{tint}" stop-opacity=".1"/></linearGradient>
+        <linearGradient id="v" x2=".8" y2="1"><stop stop-color="#101012"/><stop offset=".47" stop-color="#303034"/><stop offset=".52" stop-color="#161618"/><stop offset="1" stop-color="#07070a"/></linearGradient></defs>
+        <rect width="160" height="160" rx="12" fill="#141418"/><rect width="160" height="160" rx="12" fill="url(#s)"/>
+        <circle cx="80" cy="80" r="61" fill="url(#v)"/><g fill="none" stroke="#fff" stroke-opacity=".09" stroke-width=".8"><circle cx="80" cy="80" r="56"/><circle cx="80" cy="80" r="47"/><circle cx="80" cy="80" r="39"/><circle cx="80" cy="80" r="31"/></g>
+        <circle cx="80" cy="80" r="20" fill="{tint}"/><circle cx="80" cy="80" r="4" fill="#151516"/></svg>"##
+        );
+        w::svg(w::svg::Handle::from_memory(svg.into_bytes()))
+            .width(edge)
+            .height(edge)
+            .into()
+    }
+    fn album_browser(&self) -> El<'_> {
+        let i = self.ink();
+        let shelf = &self.albums;
+        if let Some(id) = shelf.selected
+            && let Some(a) = shelf.albums.get(id)
+        {
+            let mut list = column![
+                row![
+                    self.album_cover(id, 128.),
+                    column![
+                        text(short(&a.title, 38)).font(BOLD).size(24),
+                        text(short(&a.artist, 46)).size(15).color(i.sub),
+                        pad(5.),
+                        i.btn("play", "Reproducir álbum", Msg::AlbumPlay(0), Solid)
+                    ]
+                    .spacing(6)
+                    .width(Fill)
+                ]
+                .spacing(22)
+                .align_y(Center),
+                pad(18.),
+                line(i)
+            ]
+            .padding([8, 2]);
+            for (n, &track) in a.tracks.iter().enumerate().take(self.d.limit) {
+                let t = &self.library[track];
+                let current = self.current.as_ref().is_some_and(|v| v.path == t.path);
+                let name = text(short(&t.title, (self.wide() / 17.) as usize))
+                    .size(15)
+                    .font(SEMI)
+                    .width(Fill)
+                    .color(if current { i.accent } else { i.text });
+                let duration = if t.duration > 0. {
+                    time(t.duration)
+                } else {
+                    "—".into()
+                };
+                let action = button(
+                    row![
+                        i.small(format!("{:02}", n + 1)).width(32),
+                        name,
+                        i.small(short(&t.artist, 20)).width(154),
+                        i.small(duration).width(62)
+                    ]
+                    .align_y(Center)
+                    .spacing(8),
+                )
+                .width(Fill)
+                .padding([12, 10])
+                .style(i.button(Plain))
+                .on_press(Msg::AlbumPlay(n));
+                let liked = self.prefs.favorites.contains(&t.path);
+                list = list.push(
+                    row![
+                        action,
+                        i.ib(
+                            if liked { "love" } else { "heart" },
+                            "Favorito",
+                            Msg::Heart(t.path.clone()),
+                            liked
+                        ),
+                        i.ib(
+                            "convert",
+                            "Convertir",
+                            A::ToConvert(t.path.clone()).into(),
+                            false
+                        )
+                    ]
+                    .align_y(Center),
+                );
+            }
+            if a.tracks.len() > self.d.limit {
+                list = list.push(i.btn("plus", "Mostrar más", A::More.into(), Soft))
+            }
+            let count = a.tracks.len();
+            return column![
+                row![
+                    i.btn("back", "Álbumes", Msg::Album(None), Plain),
+                    h(),
+                    i.small(if count == 1 {
+                        "1 canción".to_owned()
+                    } else {
+                        format!("{count} canciones")
+                    })
+                ]
+                .align_y(Center),
+                scrollable(list.width(Fill)).height(Fill)
+            ]
+            .spacing(8)
+            .into();
+        }
+        if shelf.matches.is_empty() {
+            if self.prefs.folders.is_empty() {
+                return self.empty(
+                    "library",
+                    "Tu colección de álbumes",
+                    "Añade una carpeta de música para ver sus portadas.",
+                    Msg::PickFolder,
+                    "Añadir carpeta",
+                );
+            }
+            return center(i.small(if self.d.scanning {
+                "Buscando álbumes…"
+            } else {
+                "No hay álbumes que coincidan"
+            }))
+            .into();
+        }
+        let count = shelf.matches.len();
+        let mut bar = row![
+            label(if count == 1 {
+                "1 álbum".to_owned()
+            } else {
+                format!("{count} álbumes")
+            }),
+            h()
+        ]
+        .height(36)
+        .align_y(Center)
+        .spacing(8);
+        if shelf.pages() > 1 {
+            if shelf.page > 0 {
+                bar = bar.push(i.ib(
+                    "back",
+                    "Página anterior",
+                    Msg::AlbumPage(shelf.page - 1),
+                    false,
+                ))
+            }
+            bar = bar.push(i.small(format!("{} / {}", shelf.page + 1, shelf.pages())));
+            if shelf.page + 1 < shelf.pages() {
+                bar = bar.push(i.ib(
+                    "next",
+                    "Página siguiente",
+                    Msg::AlbumPage(shelf.page + 1),
+                    false,
+                ))
+            }
+        }
+        let mut grid = row![].spacing(8);
+        for &id in shelf.visible() {
+            let a = &shelf.albums[id];
+            let card = column![
+                self.album_cover(id, 150.),
+                pad(10.),
+                text(short(&a.title, 20))
+                    .font(SEMI)
+                    .size(14)
+                    .align_x(Center)
+                    .width(Fill)
+                    .wrapping(w::text::Wrapping::None),
+                pad(3.),
+                i.small(short(&a.artist, 21))
+                    .align_x(Center)
+                    .width(Fill)
+                    .wrapping(w::text::Wrapping::None)
+            ]
+            .width(150)
+            .align_x(Center);
+            let card = button(card)
+                .padding(10)
+                .on_press(Msg::Album(Some(id)))
+                .style(move |theme, status| {
+                    let mut style = i.button(Cover)(theme, status);
+                    if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                        style.background = Some(alpha(i.text, 0.07).into());
+                    }
+                    style.border = iced::Border::default().rounded(17);
+                    style
+                });
+            grid = grid.push(tip(card, format!("{} · {}", a.title, a.artist)))
+        }
+        column![
+            bar,
+            scrollable(column![grid.wrap(), pad(22.)].width(Fill)).height(Fill)
+        ]
+        .spacing(6)
+        .into()
     }
     fn catalog(&self) -> El<'_> {
         let i = self.ink();
@@ -240,6 +454,9 @@ impl App {
                 )))
                 .push(pad(10.))
         }
+        if library && self.tab == 3 {
+            return page(body.push(self.album_browser()));
+        }
         if files && self.dir.is_none() || library && self.tab == 5 {
             for p in &self.prefs.folders {
                 if fold(&p.display().to_string()).contains(&q) {
@@ -313,14 +530,8 @@ impl App {
                     }
                 })
                 .collect::<Vec<_>>();
-            if library && (self.tab == 3 || self.tab == 4) {
-                items.sort_by_cached_key(|t| {
-                    if self.tab == 3 {
-                        fold(&t.album)
-                    } else {
-                        fold(&t.artist)
-                    }
-                })
+            if library && self.tab == 4 {
+                items.sort_by_cached_key(|t| fold(&t.artist))
             }
             if library && !items.is_empty() {
                 let mut r = row![gap(30.)].align_y(Center);
@@ -354,8 +565,8 @@ impl App {
             }
             let mut group = String::new();
             for t in items.iter().take(self.d.limit) {
-                if library && matches!(self.tab, 3 | 4) {
-                    let s = if self.tab == 3 { &t.album } else { &t.artist };
+                if library && self.tab == 4 {
+                    let s = &t.artist;
                     if s != &group {
                         group = s.clone();
                         rows = rows.push(pad(10.)).push(label(short(s, 55)))

@@ -595,7 +595,9 @@ impl Engine {
                 let center = physical_bounds.center();
                 let radians = f32::from(svg.rotation);
 
-                let transform = into_transform(_transformation).post_rotate_at(
+                // SVGs are rasterized at their physical size. Place the result
+                // in the same coordinate system as the current damage tile.
+                let transform = tiny_skia::Transform::identity().post_rotate_at(
                     radians.to_degrees(),
                     center.x,
                     center.y,
@@ -604,7 +606,7 @@ impl Engine {
                 self.vector_pipeline.draw(
                     &svg.handle,
                     svg.color,
-                    *bounds,
+                    physical_bounds,
                     svg.opacity,
                     _pixels,
                     transform,

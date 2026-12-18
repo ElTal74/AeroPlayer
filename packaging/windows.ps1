@@ -26,11 +26,21 @@ try {
     } elseif ($RequireSignature) {
         throw 'A trusted signing certificate is required'
     }
+    # Embed the final player, preserving its signature in both distribution formats.
+    $env:AERO_SETUP_PAYLOAD = $app
+    $resource = Get-ChildItem -Path (Join-Path (Split-Path -Parent $Source) 'build/aero-player-*/out/app.lib') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $flags = @('--edition=2024','-C','opt-level=s','-C','panic=abort','-C','strip=symbols')
+    if ($resource) { $flags += @('-C', ('link-arg=' + $resource.FullName)) }
+    rustc @flags packaging/installer.rs -o $setup
+    if ($LASTEXITCODE -ne 0) { throw 'Installer bootstrap failed' }
+    if ($certificate) {
+        $signature = Set-AuthenticodeSignature -LiteralPath $setup -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+        if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw 'Installer signature failed' }
+    }
 } finally {
+    $env:AERO_SETUP_PAYLOAD = $null
     if ($certificate) { $certificate.Dispose() }
 }
-# Both entry points use the same signed file. The installer copies itself.
-Copy-Item -LiteralPath $app -Destination $setup -Force
 foreach ($file in @($app,$setup)) {
     $signature = Get-AuthenticodeSignature -LiteralPath $file
     if ($signature.Status -eq 'NotSigned' -and -not $RequireSignature) {
@@ -51,7 +61,7 @@ try {
     } finally { $zip.Dispose() }
 } finally { $stream.Dispose() }
 $hash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash
-if ((Get-FileHash -LiteralPath $setup).Hash -ne $hash) { throw 'Setup mismatch' }
+if ((Get-FileHash -LiteralPath $setup).Hash -eq $hash) { throw 'Setup must be a separate executable' }
 $check = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
     if ($check.Entries.Count -ne 4 -or -not $check.GetEntry('portable.flag')) { throw 'Bad portable bundle' }

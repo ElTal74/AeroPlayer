@@ -36,6 +36,44 @@ fn set(key: &RegKey, path: &str, name: &str, value: &str) -> Result<()> {
     key.create_subkey(path)?.0.set_value(name, &value)?;
     Ok(())
 }
+
+#[cfg(test)]
+#[test]
+fn setup_registration_and_links_in_isolated_profile() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let dummy = dir.path().join("AERO Player.exe");
+    std::fs::write(&dummy, b"fixture")?;
+    let base = user();
+    let test_key = format!(
+        r"Software\AeroSetupTest-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    );
+    let (registry, _) = base.create_subkey(&test_key)?;
+    let result = (|| -> Result<()> {
+        registration(&registry, &dummy)?;
+        let key = registry.open_subkey(UNINSTALL)?;
+        ensure!(
+            key.get_value::<String, _>("DisplayVersion")? == env!("CARGO_PKG_VERSION"),
+            "version"
+        );
+        ensure!(key.get_value::<u32, _>("SystemComponent")? == 0, "hidden");
+        for name in ["Desktop", "Start"] {
+            let path = dir.path().join(name).join("AERO Player 2.lnk");
+            shortcut(&dummy, path.clone(), false)?;
+            ensure!(path.metadata()?.len() > 64, "empty link");
+            ensure!(
+                shortcut(&dummy, path.clone(), false).is_err(),
+                "replaced unmanaged link"
+            );
+            shortcut(&dummy, path, true)?;
+        }
+        Ok(())
+    })();
+    drop(registry);
+    base.delete_subkey_all(test_key)?;
+    result
+}
 fn remove_value(key: &RegKey, path: &str, name: &str) {
     if let Ok(k) = key.open_subkey_with_flags(path, KEY_WRITE) {
         let _ = k.delete_value(name);
@@ -161,27 +199,43 @@ pub fn defaults() -> Result<()> {
     ensure!(outcome.0 as isize > 32, "No se pudo abrir Configuración");
     Ok(())
 }
-fn shortcut_path() -> Result<PathBuf> {
-    Ok(directories::BaseDirs::new()
-        .context("Perfil no disponible")?
-        .data_dir()
-        .join(r"Microsoft\Windows\Start Menu\Programs\AERO Player 2.lnk"))
-}
-fn shortcut(exe: &Path) -> Result<()> {
-    let name = shortcut_path()?;
-    if name.exists() {
-        return Ok(());
+fn shortcut_path(desktop: bool) -> Result<PathBuf> {
+    let folder = if desktop {
+        FOLDERID_Desktop
+    } else {
+        FOLDERID_Programs
+    };
+    // Respect redirected desktops (including OneDrive) and localized Start menus.
+    unsafe {
+        let raw = SHGetKnownFolderPath(&folder, KF_FLAG_DEFAULT, None)?;
+        let name = raw.to_string();
+        CoTaskMemFree(Some(raw.0.cast()));
+        Ok(PathBuf::from(name?).join("AERO Player 2.lnk"))
     }
-    std::fs::create_dir_all(name.parent().context("Falta Inicio")?)?;
+}
+fn shortcut(exe: &Path, name: PathBuf, owned: bool) -> Result<()> {
+    ensure!(
+        !name.exists() || owned,
+        "Ya existe otro acceso llamado AERO Player 2 en {}",
+        name.display()
+    );
+    std::fs::create_dir_all(name.parent().context("Carpeta de accesos no disponible")?)?;
     let exe = exe.to_owned();
     std::thread::spawn(move || -> Result<()> {
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
             let result = (|| -> Result<()> {
                 let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-                link.SetPath(&HSTRING::from(exe.as_os_str()))?;
+                let target = HSTRING::from(exe.as_os_str());
+                link.SetPath(&target)?;
+                link.SetWorkingDirectory(&HSTRING::from(
+                    exe.parent().context("Carpeta no válida")?.as_os_str(),
+                ))?;
+                link.SetIconLocation(&target, 0)?;
+                link.SetDescription(w!("AERO Player 2"))?;
                 link.cast::<IPersistFile>()?
                     .Save(&HSTRING::from(name.as_os_str()), true)?;
+                ensure!(name.is_file(), "Windows no guardó el acceso directo");
                 Ok(())
             })();
             CoUninitialize();
@@ -191,18 +245,85 @@ fn shortcut(exe: &Path) -> Result<()> {
     .join()
     .map_err(|_| anyhow::anyhow!("No se pudo crear el acceso directo"))?
 }
-pub fn configure(exe: &Path, assoc: bool, keys: bool) -> Result<()> {
+fn registration(user: &RegKey, exe: &Path) -> Result<()> {
     let path = exe.to_str().context("Ruta no válida")?;
-    let user = user();
-    for (k, v) in [
+    let dir = exe
+        .parent()
+        .and_then(Path::to_str)
+        .context("Falta la carpeta de instalación")?;
+    let key = user.create_subkey(UNINSTALL)?.0;
+    for (name, value) in [
         ("DisplayName", APP),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
         ("Publisher", "David Seva Gonzalvez"),
+        ("InstallLocation", dir),
         ("DisplayIcon", path),
         ("UninstallString", &format!("\"{path}\" --uninstall")),
     ] {
-        set(&user, UNINSTALL, k, v)?;
+        key.set_value(name, &value)?
     }
+    key.set_value(
+        "EstimatedSize",
+        &(exe.metadata()?.len().div_ceil(1024) as u32),
+    )?;
+    key.set_value("NoModify", &1u32)?;
+    key.set_value("NoRepair", &1u32)?;
+    key.set_value("SystemComponent", &0u32)?;
+    let saved = user.open_subkey(UNINSTALL)?;
+    ensure!(
+        saved.get_value::<String, _>("InstallLocation")? == dir
+            && saved.get_value::<String, _>("DisplayName")? == APP
+            && saved.get_value::<String, _>("UninstallString")?
+                == format!("\"{path}\" --uninstall"),
+        "No se pudo verificar el registro de Windows"
+    );
+    Ok(())
+}
+pub fn registered_folder() -> Option<PathBuf> {
+    let exe = PathBuf::from(
+        user()
+            .open_subkey(UNINSTALL)
+            .ok()?
+            .get_value::<String, _>("DisplayIcon")
+            .ok()?,
+    );
+    let dir = exe.parent()?;
+    (exe.file_name()? == "AERO Player.exe" && super::setup::previous(dir)).then(|| dir.to_owned())
+}
+pub fn refresh_version() -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let user = user();
+    if let Ok(key) = user.open_subkey(UNINSTALL)
+        && key
+            .get_value::<String, _>("DisplayIcon")
+            .is_ok_and(|s| Path::new(&s) == exe)
+        && key.get_value::<String, _>("DisplayVersion").ok().as_deref()
+            != Some(env!("CARGO_PKG_VERSION"))
+    {
+        registration(&user, &exe)?;
+    }
+    Ok(())
+}
+pub fn register_install(exe: &Path, desktop: bool) -> Result<()> {
+    let user = user();
+    registration(&user, exe)
+        .context("No se pudo registrar AERO Player en Aplicaciones instaladas")?;
+    for (desk, key) in [(false, "AeroShortcut"), (true, "AeroDesktop")] {
+        if desk && !desktop {
+            continue;
+        }
+        let owned = user
+            .open_subkey(UNINSTALL)?
+            .get_value::<String, _>(key)
+            .is_ok();
+        shortcut(exe, shortcut_path(desk)?, owned)?;
+        set(&user, UNINSTALL, key, "1")?;
+    }
+    Ok(())
+}
+pub fn configure(exe: &Path, assoc: bool, keys: bool) -> Result<()> {
+    let path = exe.to_str().context("Ruta no válida")?;
+    let user = user();
     associations(&user, exe, assoc)?;
     // SAFETY: association changes take no payload.
     unsafe {
@@ -218,10 +339,6 @@ pub fn configure(exe: &Path, assoc: bool, keys: bool) -> Result<()> {
         std::process::Command::new(exe).arg("--explorer").spawn()?;
     } else {
         remove_value(&user, RUN, APP);
-    }
-    if shortcut_path().is_ok_and(|p| !p.exists()) {
-        shortcut(exe)?;
-        set(&user, UNINSTALL, "AeroShortcut", "1")?;
     }
     Ok(())
 }
@@ -239,12 +356,14 @@ pub fn uninstall() -> Result<()> {
     {
         remove_value(&user, RUN, APP);
         associations(&user, &exe, false)?;
-        if user
-            .open_subkey(UNINSTALL)?
-            .get_value::<String, _>("AeroShortcut")
-            .is_ok()
-        {
-            let _ = std::fs::remove_file(shortcut_path()?);
+        for (desk, key) in [(false, "AeroShortcut"), (true, "AeroDesktop")] {
+            if user
+                .open_subkey(UNINSTALL)?
+                .get_value::<String, _>(key)
+                .is_ok()
+            {
+                let _ = std::fs::remove_file(shortcut_path(desk)?);
+            }
         }
         user.delete_subkey_all(UNINSTALL)?;
         unsafe {

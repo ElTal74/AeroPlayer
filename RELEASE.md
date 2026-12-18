@@ -1,20 +1,17 @@
-# AERO Player 2 · Alpha 4
+# AERO Player 2 · Alpha 5
 
-On Windows, select a file in File Explorer and press **Space**. AERO opens a separate preview, so you can check a photo, read a PDF or listen to a track without replacing the queue in your player. Use the arrow keys to browse nearby files and press Space or Escape to close.
+The Albums tab now shows your collection as a grid of covers. Open an album to browse its tracks or start playback from any song. AERO looks for embedded artwork and local cover files. Artwork loads in the background, one page at a time.
 
-This release brings a quieter Home screen with a graphite wave pattern, a custom greeting and controls for each section. The Windows renderer now redraws smaller regions, generates the included music as it plays and stores only changed pixels in Paint’s undo history.
+## What's changed
 
-## Inside this release
+- **Interface** · Fixed disappearing icons when moving the pointer across the sidebar and controls. The regression test compares partial redraws with full frames at 100%, 125%, 150% and 200% scaling.
+- **Home** · Drive letters now sit next to their storage bars.
+- **Windows setup** · The installer is a separate executable. Setup checks the Installed apps entry, creates a Start menu shortcut and offers a desktop shortcut. Choose **Actualizar o reparar** to repair an existing installation without losing your settings.
+- **Library** · Album artist, disc and track tags determine grouping and playback order. Rescan an older library once to refresh these tags.
 
-- **Windows integration** adds optional Open with entries, context commands, a Start menu shortcut and a per-user uninstaller.
-- **Archives** include ZIP and 7Z creation with optional AES-256, TAR.GZ and TAR.XZ creation, and extraction from RAR, CAB and ISO 9660 images. Select a path to extract just one file or folder.
-- **Documents** gain page-by-page PDF viewing and text recognition using available Windows OCR languages.
-- **BitTorrent** lets you inspect a local torrent before connecting. Choose what to download and pause or resume during the session. Your IP address becomes visible to peers and trackers during transfer. Only download content you have permission to use.
-- **Windows installations** can check GitHub for updates, verify the release asset against GitHub’s SHA-256 digest and use the new build on the next launch. You can turn this off in Settings.
+The interface is in Spanish. Use **setup.exe** on Windows for Explorer integration and automatic updates. **AERO-Player.exe** runs directly. The portable ZIP keeps settings in its own folder.
 
-[Download AERO Player](https://eltal74.github.io/AeroPlayer/en.html) · [Read the test notes](https://eltal74.github.io/AeroPlayer/benchmark.txt)
-
-The interface is in Spanish. On Windows x64, choose **setup.exe** for Explorer integration. The standalone executable and portable ZIP remain available for manual updates. The previous stable release is still available on GitHub.
+[Download AERO Player](https://eltal74.github.io/AeroPlayer/en.html) · [Test notes](https://eltal74.github.io/AeroPlayer/benchmark.txt)
 
 ## Linux and macOS
 
