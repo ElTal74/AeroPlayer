@@ -4,8 +4,11 @@ name: Web
 on:
   push:
     branches: [main]
-    paths: ["website/**", ".github/workflows/pages.yml"]
+    paths: ["website/**", ".github/workflows/pages.yml", ".github/scripts/pages.mjs"]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Windows release"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -16,12 +19,21 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Choose the newest complete release for all languages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          node .github/scripts/pages.mjs website "$RUNNER_TEMP/releases.json"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

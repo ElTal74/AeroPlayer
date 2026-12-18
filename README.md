@@ -1,4 +1,4 @@
-# AERO Player 2.0.0 Alpha 4 · Windows x64
+# AERO Player 2.0.0 Alpha 4 · Windows, Linux y macOS
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
@@ -15,13 +15,17 @@ Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edició
 | [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/setup.exe) | Instalar para tu cuenta de Windows |
 | [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
 | [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Windows-x64.zip) | Usar la versión portable |
-| [SHA256SUMS.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/SHA256SUMS.txt) | Verificar las descargas |
+| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
+| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/AERO-macOS-arm64.zip) | macOS con Apple silicon |
+| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.4/SHA256SUMS-all.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 
 ## Primer uso
 
-1. Descomprime el ZIP en una carpeta con permiso de escritura. Mantén juntos `AERO Player.exe` y `portable.flag`. Para abrir la descarga directa basta con ejecutar `AERO-Player.exe`.
+**Linux y macOS.** En Linux, descomprime el paquete y ejecuta `AERO-Player/aero-player` en una sesión gráfica. En una instalación mínima de Ubuntu con X11 necesitas también `libxkbcommon-x11-0` y ALSA. En macOS, descomprime el ZIP para obtener `AERO Player.app`. Esta alfa tiene firma local y carece de notarización de Apple. Gatekeeper puede impedir su apertura. En ambos sistemas instala FFmpeg y ffprobe para vídeo y conversión, y añade yt-dlp y Deno para las descargas. Los programas deben estar en el `PATH` disponible para AERO. Las actualizaciones en estos sistemas son manuales.
+
+1. En Windows, descomprime el ZIP en una carpeta con permiso de escritura. Mantén juntos `AERO Player.exe` y `portable.flag`. Para abrir la descarga directa basta con ejecutar `AERO-Player.exe`.
 2. Pulsa sobre una portada de **Sesiones AERO** para escuchar un instrumental incluido. Pulsa el icono de onda de la barra inferior para ver su espectro. Los seis temas se sintetizan localmente. La colección se puede ocultar en Ajustes › General.
 3. Pulsa **Añadir carpeta** para indexar música y vídeo o arrastra un archivo a la ventana. Quitar una carpeta de la biblioteca conserva sus archivos. La rueda del ratón acerca la imagen en el visor.
 4. Cambia entre Ónix, Liquid Glass y Fluent en Ajustes › Apariencia. Liquid Glass permite graduar la opacidad. Las esquinas de la ventana normal usan un radio sutil. Haz clic en el símbolo A de la esquina superior izquierda para plegar o desplegar el menú. El color personalizado acepta seis dígitos hexadecimales. Los ajustes se guardan al salir.
@@ -64,7 +68,7 @@ La reescritura se instala en una carpeta independiente y guarda los datos por se
 
 Siguen pendientes las suites completas de edición ofimática, de imagen y de vídeo multipista, OCR con reconstrucción de maquetación, búsqueda y miniaturas PDF, gestión avanzada de etiquetas, edición de archivos comprimidos existentes, creación de RAR, montaje de discos, controles multimedia globales, atajos configurables, bandeja, instancia única y las demás traducciones. Algunas acciones del menú contextual admiten un único archivo. Se puede usar la cola de la aplicación para procesar varios. La interfaz y las integraciones siguen en pruebas. El tema Liquid Glass usa un fondo translúcido, reflejos y refracción del fondo de la aplicación. En Windows 11 con efectos de transparencia activos y composición compatible, solicita el desenfoque nativo del escritorio. La intensidad del fondo depende de Windows y de la GPU. Los objetivos de rendimiento y la accesibilidad completa por teclado están pendientes. La aplicación no está traducida a los demás idiomas del encargo.
 
-GitHub Pages sirve la carpeta `website/`. Las pruebas opcionales de descarga se documentan en `tests/download.rs`. La verificación de CI se ejecuta en Windows, Linux y macOS. El paquete público de esta alfa es para Windows x64. La rama 1.x conserva la última distribución estable para Linux y macOS.
+GitHub Pages sirve la carpeta `website/`. Las pruebas opcionales de descarga se documentan en `tests/download.rs`. La verificación de CI se ejecuta en Windows, Linux y macOS. Al finalizar una publicación, `.github/scripts/pages.mjs` comprueba la lista de paquetes de GitHub y actualiza los enlaces de los siete idiomas al generar la web. Los paquetes para Linux x64 y macOS con Apple silicon se generan desde la misma etiqueta que los ejecutables de Windows. La rama 1.x conserva la distribución estable.
 
 ## Compilación y verificación
 

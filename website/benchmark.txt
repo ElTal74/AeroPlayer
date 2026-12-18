@@ -40,3 +40,17 @@ These are short local measurements. Results will vary by PC and workload.
 The new executable is larger than the previous local build (24,735,744 bytes).
 The GitHub runner builds the public binaries from the tag. Their sizes and
 hashes may differ. Use SHA256SUMS.txt on the release page for verification.
+
+Public Windows download | 18 December 2026
+AERO-Player.exe | 29,302,272 bytes
+SHA-256 c343690ee90905fa56e32c770b98e11a2982ce3577689d25cde2c55db28c5ab8
+
+Same PC, window, timings, modes and exclusions as above. Each run opened
+a fresh process. Windows reported a responsive window in all eight runs.
+
+Screen             | Working set (MB) | Process CPU (% of machine)
+                   | Run 1     Run 2  | Run 1     Run 2
+Home, Onyx         | 47.8      45.6   | 0.000     0.000
+Home, Liquid Glass | 50.5      50.7   | 0.030     0.030
+Music + spectrum   | 31.6      31.4   | 0.396     0.182
+Empty library      | 28.5      27.8   | 0.000     0.000
