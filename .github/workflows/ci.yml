@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ['website/**', 'web/**', '**.md']
+    paths-ignore: ['website/**', 'web/**', '**.md', '.github/workflows/pages.yml', '.github/scripts/pages.mjs']
 permissions:
   contents: read
 jobs:
