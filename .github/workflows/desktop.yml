@@ -1,0 +1,141 @@
+name: Desktop packages
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published v2 tag
+        default: v2.0.0-alpha.4
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+env:
+  TAG: ${{ inputs.tag || 'v2.0.0-alpha.4' }}
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: Linux-x64
+          - os: macos-15
+            platform: macOS-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - name: Validate release tag
+        run: |
+          [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev xvfb xauth
+      - name: Compile the release source
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps --locked | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          test "v$version" = "$TAG"
+          cargo build --locked --profile portable --bin aero-player
+          mkdir bundles
+          file target/portable/aero-player
+      - name: Check Linux startup and create tarball
+        if: runner.os == 'Linux'
+        run: |
+          test "$(uname -m)" = x86_64
+          ldd target/portable/aero-player
+          ICED_BACKEND=tiny-skia timeout 50 xvfb-run -a -s '-screen 0 1440x960x24' target/portable/aero-player --review --long
+          test -s .review/0-home.png
+          mkdir AERO-Player
+          cp README.md LICENSE target/portable/aero-player AERO-Player/
+          chmod 755 AERO-Player/aero-player
+          tar -czf bundles/AERO-Linux-x64.tar.gz AERO-Player
+          tar -tzf bundles/AERO-Linux-x64.tar.gz
+      - name: Check the Mac bundle and preserve its executable permissions
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          app="AERO Player.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp packaging/Info.plist "$app/Contents/"
+          cp README.md LICENSE "$app/Contents/Resources/"
+          cp target/portable/aero-player "$app/Contents/MacOS/"
+          chmod 755 "$app/Contents/MacOS/aero-player"
+          plutil -lint "$app/Contents/Info.plist"
+          otool -L "$app/Contents/MacOS/aero-player"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --verbose "$app"
+          ditto -c -k --keepParent "$app" bundles/AERO-macOS-arm64.zip
+          unzip -tq bundles/AERO-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: bundles/
+          if-no-files-found: error
+          compression-level: 0
+
+  attach:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: packages
+      - name: Verify the two packages and extend the published downloads
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets --jq '.assets[].name' > existing.txt
+          gh release download "$TAG" --pattern SHA256SUMS.txt
+          tr -d '\r' < SHA256SUMS.txt > SHA256SUMS-all.txt
+          for package in AERO-Linux-x64.tar.gz AERO-macOS-arm64.zip; do
+            if grep -Fqx "$package" existing.txt; then
+              mkdir -p previous
+              gh release download "$TAG" --pattern "$package" --dir previous
+              cp "previous/$package" "$package"
+            else
+              gh release upload "$TAG" "$package"
+            fi
+            sha256sum "$package" >> SHA256SUMS-all.txt
+          done
+          if ! grep -Fqx SHA256SUMS-all.txt existing.txt; then
+            gh release upload "$TAG" SHA256SUMS-all.txt
+          fi
+          mkdir verify
+          gh release download "$TAG" --dir verify
+          (cd verify && sha256sum --check SHA256SUMS-all.txt)
+          gh release view "$TAG" --json body --jq '.body' > notes.md
+          if ! grep -Fq 'AERO-macOS-arm64.zip' notes.md; then
+            cat >> notes.md <<'END'
+
+          ## Linux and macOS
+
+          - **AERO-Linux-x64.tar.gz** was built on Ubuntu 24.04. Extract the folder and run `aero-player` from a graphical session.
+          - **AERO-macOS-arm64.zip** contains an Apple silicon app bundle. This preview has an ad hoc signature and has not been notarized by Apple. Gatekeeper may prevent it from opening.
+          - **SHA256SUMS-all.txt** lists all five packages. Explorer integration, the installer, automatic updates and Windows PDF and OCR support are specific to Windows. Install FFmpeg and ffprobe separately on Linux and macOS for video playback.
+          END
+            gh release edit "$TAG" --title "AERO Player ${TAG#v} for Windows, Linux and macOS" --notes-file notes.md
+          fi
