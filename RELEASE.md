@@ -1,4 +1,10 @@
-# AERO Player 2 · Alpha 6
+# AERO Player 2 · Alpha 7
+
+Choose individual videos or select a whole public YouTube playlist before downloading. Paste one playlist URL in Downloads, choose View playlist and select the videos you have permission to save.
+
+Seeking now retains the timeline scale. Quick preview has compact controls. Open a photo with Edit or send a video frame to Paint. Explorer now includes ZIP compression for folders and extraction commands for supported extensions in the classic context menu.
+
+Settings adds optional transparency for Onyx and System, muted previews, paused playback on open, timer visibility and a partial English interface.
 
 Liquid Glass now lets the desktop show through the entire window on supported Windows systems. Adjust the glass opacity in **Ajustes › Apariencia**. The sidebar, playback controls and welcome panel share the same blurred backdrop. Photos, album covers and video keep their original contrast.
 
@@ -11,7 +17,7 @@ The Albums tab now shows your collection as a grid of covers. Open an album to b
 - **Windows setup** · The installer is a separate executable. Setup checks the Installed apps entry, creates a Start menu shortcut and offers a desktop shortcut. Choose **Actualizar o reparar** to repair an existing installation without losing your settings.
 - **Library** · Album artist, disc and track tags determine grouping and playback order. Rescan an older library once to refresh these tags.
 
-The interface is in Spanish. Use **setup.exe** on Windows for Explorer integration and automatic updates. **AERO-Player.exe** runs directly. The portable ZIP keeps settings in its own folder.
+Spanish is the default language. Use **setup.exe** on Windows for Explorer integration and automatic updates. **AERO-Player.exe** runs directly. The portable ZIP keeps settings in its own folder.
 
 [Download AERO Player](https://eltal74.github.io/AeroPlayer/en.html) · [Test notes](https://eltal74.github.io/AeroPlayer/benchmark.txt)
 

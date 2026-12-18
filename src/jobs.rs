@@ -372,6 +372,100 @@ pub const FORMATS: [&str; 15] = [
     "MP4", "MKV", "WEBM", "MOV", "MP3", "WAV", "FLAC", "M4A", "OGG", "OPUS", "PNG", "JPG", "WEBP",
     "GIF", "BMP",
 ];
+pub fn youtube_list(s: &str) -> Option<String> {
+    let u = url::Url::parse(s.trim()).ok()?;
+    if !matches!(
+        u.host_str()?,
+        "www.youtube.com" | "youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be"
+    ) || check_link(s).is_err()
+    {
+        return None;
+    }
+    let (_, id) = u.query_pairs().find(|(k, _)| k == "list")?;
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+    {
+        return None;
+    }
+    Some(format!("https://www.youtube.com/playlist?list={id}"))
+}
+pub type Videos = Vec<(String, String, bool)>;
+fn list_entries(data: &[u8]) -> Result<Videos> {
+    let mut entries = Videos::new();
+    for line in data.split(|b| *b == 10).filter(|l| !l.is_empty()) {
+        let v: serde_json::Value = serde_json::from_slice(line)?;
+        let Some(id) = v["id"].as_str() else { continue };
+        if id.len() != 11
+            || !id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+        {
+            continue;
+        }
+        let title = v["title"].as_str().unwrap_or(id);
+        entries.push((
+            title.to_owned(),
+            format!("https://www.youtube.com/watch?v={id}"),
+            false,
+        ));
+    }
+    ensure!(
+        !entries.is_empty(),
+        "No se encontraron vídeos. Comprueba que la lista sea pública."
+    );
+    Ok(entries)
+}
+pub async fn playlist(s: String) -> Result<Videos> {
+    let url = youtube_list(&s).context("Pega un solo enlace de lista de YouTube")?;
+    ensure!(
+        crate::tools::locate("yt-dlp").is_some(),
+        "Pulsa Preparar descargas primero"
+    );
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(180),
+        process("yt-dlp")
+            .args([
+                "--ignore-config",
+                "--no-plugin-dirs",
+                "--flat-playlist",
+                "--yes-playlist",
+                "--dump-json",
+                "--encoding",
+                "utf-8",
+                "--socket-timeout",
+                "15",
+                "--",
+                &url,
+            ])
+            .output(),
+    )
+    .await
+    .context("La lista tardó demasiado")??;
+    ensure!(
+        result.status.success(),
+        "No se pudo leer la lista pública. Comprueba el enlace y actualiza yt-dlp."
+    );
+    list_entries(&result.stdout)
+}
+#[test]
+fn playlist_selection() {
+    assert_eq!(
+        youtube_list("https://youtu.be/abcd?list=PL_x-1").unwrap(),
+        "https://www.youtube.com/playlist?list=PL_x-1"
+    );
+    assert!(youtube_list("https://example.com/?list=PL123").is_none());
+    let rows = list_entries(
+        br#"{"id":"abcdef12345","title":"Uno"}
+{"id":"ignored"}
+{"id":"abcdef12346","title":"Dos"}"#,
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(!rows[0].2);
+    assert!(rows[1].1.ends_with("abcdef12346"));
+}
 pub fn check_link(link: &str) -> Result<()> {
     let u = url::Url::parse(link.trim()).context("Revisa el enlace")?;
     ensure!(

@@ -234,6 +234,11 @@ pub struct Settings {
     pub tutorial: bool,
     pub visual: usize,
     pub opacity: f32,
+    pub translucent: bool,
+    pub english: bool,
+    pub start_paused: bool,
+    pub silent_preview: bool,
+    pub hide_timer: bool,
     pub speed: f32,
     pub show_art: bool,
     pub greeting: String,
@@ -268,6 +273,11 @@ impl Default for Settings {
             tutorial: true,
             visual: 0,
             opacity: 0.62,
+            translucent: false,
+            english: false,
+            start_paused: false,
+            silent_preview: false,
+            hide_timer: false,
             speed: 1.,
             show_art: true,
             greeting: String::new(),
@@ -282,6 +292,9 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn acrylic(&self) -> bool {
+        self.skin == 1 || self.translucent
+    }
     pub fn visit(&mut self, p: &Path) {
         if self.history && demo(p).is_none() {
             self.recent.retain(|v| v != p);

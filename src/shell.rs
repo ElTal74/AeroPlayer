@@ -52,6 +52,15 @@ fn setup_registration_and_links_in_isolated_profile() -> Result<()> {
     let (registry, _) = base.create_subkey(&test_key)?;
     let result = (|| -> Result<()> {
         registration(&registry, &dummy)?;
+        associations(&registry, &dummy, true)?;
+        for verb in [
+            r"Directory\shell\AeroPlayer2Zip",
+            r"*\shell\AeroPlayer2Zip",
+            r"SystemFileAssociations\.zip\shell\AeroPlayer2Extract",
+        ] {
+            registry.open_subkey(format!(r"Software\Classes\{verb}\command"))?;
+        }
+        associations(&registry, &dummy, false)?;
         let key = registry.open_subkey(UNINSTALL)?;
         ensure!(
             key.get_value::<String, _>("DisplayVersion")? == env!("CARGO_PKG_VERSION"),
@@ -131,39 +140,41 @@ fn associations(key: &RegKey, exe: &Path, enable: bool) -> Result<()> {
             }
         }
     }
-    let archive = TYPES[3]
-        .1
-        .split_whitespace()
-        .map(|e| format!(r".{e}"))
-        .collect::<Vec<_>>()
-        .join(" OR System.FileExtension:=");
-    for (verb, label, arg, filter) in [
-        (
-            "Extract",
-            "Extraer en carpeta con AERO",
-            "--extract",
-            Some(format!("System.FileExtension:={archive}")),
-        ),
-        ("Preview", "Vista rápida con AERO", "--quick", None),
-        ("Convert", "Convertir con AERO", "--convert", None),
-        ("Zip", "Comprimir en ZIP con AERO", "--zip", None),
+    for (verb, label, arg) in [
+        ("Extract", "Extraer en carpeta con AERO", "--extract"),
+        ("Preview", "Vista rápida con AERO", "--quick"),
+        ("Convert", "Convertir con AERO", "--convert"),
+        ("Zip", "Comprimir en ZIP con AERO", "--zip"),
     ] {
-        let dir = format!(r"{classes}\*\shell\AeroPlayer2{verb}");
-        if enable {
-            set(key, &dir, "", label)?;
-            set(key, &dir, "Icon", &format!("\"{path}\",0"))?;
-            set(key, &dir, "MultiSelectModel", "Single")?;
-            if let Some(q) = filter {
-                set(key, &dir, "AppliesTo", &q)?;
+        let mut targets = vec!["*".to_string()];
+        if verb == "Zip" {
+            targets.push("Directory".into())
+        }
+        if verb == "Extract" {
+            let _ = key.delete_subkey_all(r"Software\Classes\*\shell\AeroPlayer2Extract");
+            targets = TYPES[3]
+                .1
+                .split_whitespace()
+                .map(|ext| format!(r"SystemFileAssociations\.{ext}"))
+                .collect();
+        }
+        for target in targets {
+            let dir = format!(r"{classes}\{target}\shell\AeroPlayer2{verb}");
+            if enable {
+                set(key, &dir, "", label)?;
+                set(key, &dir, "MUIVerb", label)?;
+                set(key, &dir, "Icon", &format!("\"{path}\",0"))?;
+                set(key, &dir, "MultiSelectModel", "Single")?;
+
+                set(
+                    key,
+                    &format!(r"{dir}\command"),
+                    "",
+                    &format!("\"{path}\" {arg} \"%1\""),
+                )?;
+            } else {
+                let _ = key.delete_subkey_all(&dir);
             }
-            set(
-                key,
-                &format!(r"{dir}\command"),
-                "",
-                &format!("\"{path}\" {arg} \"%1\""),
-            )?;
-        } else {
-            let _ = key.delete_subkey_all(&dir);
         }
     }
     Ok(())
@@ -300,6 +311,12 @@ pub fn refresh_version() -> Result<()> {
         && key.get_value::<String, _>("DisplayVersion").ok().as_deref()
             != Some(env!("CARGO_PKG_VERSION"))
     {
+        if enabled() {
+            associations(&user, &exe, true)?;
+            unsafe {
+                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+            }
+        }
         registration(&user, &exe)?;
     }
     Ok(())

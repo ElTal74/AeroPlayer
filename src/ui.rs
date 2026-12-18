@@ -43,6 +43,7 @@ pub fn tip<'a>(content: impl Into<El<'a>>, s: impl Into<String>) -> El<'a> {
 impl Ink {
     pub fn btn<'a>(self, name: &str, label: impl Into<String>, msg: Msg, mode: Mode) -> El<'a> {
         let label = label.into();
+        let label = self.tr(&label).to_owned();
         let color = match mode {
             Solid => contrast(self.accent),
             Hero => c(0x0b0b0d),
@@ -75,7 +76,7 @@ impl Ink {
             .padding(0)
             .style(self.button(if on { Tab } else { Plain }))
             .on_press(msg),
-            label,
+            self.tr(label),
         )
     }
     pub fn small<'a>(self, s: impl Into<String>) -> w::Text<'a> {
@@ -105,12 +106,19 @@ impl App {
                 i.ib("back", "Anterior", Msg::Neighbour(-1), false),
                 i.ib("next", "Siguiente", Msg::Neighbour(1), false),
                 mouse_area(
-                    container(text(short(&name, 46)).font(SEMI).size(14))
-                        .width(Fill)
-                        .padding(10)
+                    container(
+                        text(short(
+                            &name,
+                            ((self.size.width - 200.) / 10.).clamp(6., 46.) as usize
+                        ))
+                        .font(SEMI)
+                        .size(14)
+                    )
+                    .width(Fill)
+                    .padding(10)
                 )
                 .on_press(Msg::Drag),
-                i.small("Espacio o Esc para cerrar"),
+                (self.size.width > 720.).then(|| i.small("Espacio o Esc para cerrar")),
                 i.ib("close", "Cerrar", Msg::Exit, false)
             ]
             .align_y(Center)
@@ -132,6 +140,8 @@ impl App {
             .style(move |_| container::Style {
                 background: Some(if i.skin == 1 {
                     i.frosted()
+                } else if self.prefs.translucent {
+                    alpha(i.bg, 0.14 + 0.64 * i.glass).into()
                 } else {
                     gradient(
                         if i.skin == 0 && !i.light {
@@ -198,7 +208,7 @@ impl App {
             i.ib("back", "Atrás", Msg::Back, false),
             i.ib("next", "Adelante", Msg::Forward, false),
             gap(8),
-            text(self.page.label()).size(16).font(SEMI)
+            text(i.tr(self.page.label())).size(16).font(SEMI)
         ]
         .align_y(Center);
         if self.size.width > 1000. {
@@ -210,7 +220,7 @@ impl App {
         let search = button(
             row![
                 icon("search", 16., i.sub),
-                text("Buscar en AERO").size(14).color(i.sub),
+                text(i.tr("Buscar en AERO")).size(14).color(i.sub),
                 h(),
                 key
             ]
@@ -289,6 +299,22 @@ impl App {
             if n == 9 {
                 r = r.push(v())
             }
+            let name = if self.prefs.english {
+                [
+                    "Home",
+                    "Library",
+                    "Files",
+                    "Paint",
+                    "Player",
+                    "Viewer",
+                    "Convert",
+                    "Downloads",
+                    "Playlists",
+                    "Settings",
+                ][n]
+            } else {
+                name
+            };
             let active = self.page == p;
             let color = if active { i.accent } else { i.sub };
             let row = row![icon(ic, 21., color)]
@@ -351,6 +377,7 @@ impl App {
             13..=19 => "Buenas tardes",
             _ => "Buenas noches",
         };
+        let hello = i.tr(hello);
         let date = format!(
             "{}, {} de {} de {}",
             [
@@ -595,6 +622,34 @@ impl App {
         let Some(t) = &self.current else {
             return h().into();
         };
+        if self.d.quick {
+            let pos = self.seeking.unwrap_or(self.frame.position);
+            return container(
+                row![
+                    i.ib(
+                        if self.paused { "play" } else { "pause" },
+                        "Pausa",
+                        Msg::Pause,
+                        false
+                    ),
+                    i.small(time(pos)),
+                    w::slider(0.0..=t.duration.max(0.1), pos, Msg::Seek)
+                        .step(0.1f32)
+                        .on_release(Msg::SeekDone),
+                    i.small(time(t.duration)),
+                    i.ib(
+                        if self.muted { "mute" } else { "speaker" },
+                        "Silencio",
+                        Msg::Mute,
+                        self.muted
+                    )
+                ]
+                .align_y(Center)
+                .spacing(8),
+            )
+            .padding(8)
+            .into();
+        }
         let art: El = if let Some(a) = &self.art {
             w::image(a.clone())
                 .width(48)

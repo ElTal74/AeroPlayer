@@ -1,6 +1,6 @@
 [package]
 name = "aero-player"
-version = "2.0.0-alpha.6"
+version = "2.0.0-alpha.7"
 edition = "2024"
 authors = ["David Seva Gonzalvez (ElTal74)"]
 license = "GPL-3.0-or-later"

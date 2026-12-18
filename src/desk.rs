@@ -10,6 +10,11 @@ use std::io::Read;
 
 #[derive(Debug, Clone)]
 pub enum Action {
+    ListLoad,
+    ListReady(String, Result<Arc<jobs::Videos>, String>),
+    ListCheck(Option<usize>, bool),
+    ListPage(usize),
+    FrameEdit,
     AddFolder(PathBuf),
     Remove(PathBuf),
     Scan,
@@ -168,6 +173,9 @@ pub struct Desk {
     pub resolution: u16,
     pub preparing: bool,
     pub tool_status: String,
+    pub videos: Arc<jobs::Videos>,
+    pub fetching: bool,
+    pub list_page: usize,
     pub links: String,
     pub password: String,
     pub member: String,
@@ -231,6 +239,9 @@ impl Desk {
             resolution: 0,
             preparing: false,
             tool_status: String::new(),
+            videos: Default::default(),
+            fetching: false,
+            list_page: 0,
             links: String::new(),
             password: String::new(),
             member: String::new(),
@@ -323,15 +334,32 @@ impl App {
             }
             "dl" => {
                 ensure!(!self.d.preparing, "Espera a que termine la preparación.");
-                for s in self
-                    .d
-                    .links
-                    .split_whitespace()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
-                    jobs::check_link(s)?;
-                    batch.push(Job::Download(s.to_owned(), fmt.clone(), self.d.resolution))
+                ensure!(
+                    !self.d.fetching,
+                    "Espera a que termine la lectura de la lista"
+                );
+                if !self.d.videos.is_empty() {
+                    for (_, url, on) in self.d.videos.iter() {
+                        if *on {
+                            batch.push(Job::Download(url.clone(), fmt.clone(), self.d.resolution))
+                        }
+                    }
+                    ensure!(!batch.is_empty(), "Selecciona algún vídeo de la lista");
+                } else {
+                    for s in self
+                        .d
+                        .links
+                        .split_whitespace()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        ensure!(
+                            jobs::youtube_list(s).is_none(),
+                            "Pulsa Ver lista con un único enlace de YouTube"
+                        );
+                        jobs::check_link(s)?;
+                        batch.push(Job::Download(s.to_owned(), fmt.clone(), self.d.resolution))
+                    }
                 }
             }
             "zip" | "tar" | "7z" | "xz" => {
@@ -412,6 +440,53 @@ impl App {
     }
     pub fn desk(&mut self, a: Action) -> Work {
         match a {
+            A::ListLoad => {
+                if !self.d.fetching {
+                    self.d.fetching = true;
+                    let s = self.d.links.clone();
+                    return Task::perform(jobs::playlist(s.clone()), move |r| {
+                        A::ListReady(s.clone(), r.map(Arc::new).map_err(|e| e.to_string())).into()
+                    });
+                }
+            }
+            A::ListReady(s, r) => {
+                self.d.fetching = false;
+                if self.d.links == s {
+                    match r {
+                        Ok(data) => {
+                            self.d.videos = data;
+                            self.d.list_page = 0
+                        }
+                        Err(e) => self.note(e),
+                    }
+                }
+            }
+            A::ListPage(p) => self.d.list_page = p,
+            A::ListCheck(idx, on) => {
+                for (n, v) in Arc::make_mut(&mut self.d.videos).iter_mut().enumerate() {
+                    if idx.is_none_or(|i| i == n) {
+                        v.2 = on
+                    }
+                }
+            }
+            A::FrameEdit => {
+                if let Some(Handle::Rgba {
+                    width,
+                    height,
+                    pixels,
+                    ..
+                }) = &self.frame.video
+                    && let Some(buf) = image::RgbaImage::from_raw(*width, *height, pixels.to_vec())
+                {
+                    if !self.paused {
+                        self.paused = true;
+                        self.control(audio::Control::Pause(true))
+                    }
+                    self.d.undo.clear();
+                    self.d.board(Arc::new(buf));
+                    self.go(Paint);
+                }
+            }
             A::AddFolder(p) => {
                 if !self.prefs.folders.contains(&p) {
                     self.prefs.folders.push(p)
@@ -790,7 +865,11 @@ impl App {
             A::Field(k, s) => match k {
                 "pass" => self.d.password = s,
                 "member" => self.d.member = s,
-                "links" => self.d.links = s,
+                "links" => {
+                    self.d.links = s;
+                    self.d.videos = Default::default();
+                    self.d.list_page = 0
+                }
                 "start" => self.d.start = s,
                 "end" => self.d.end = s,
                 "list" => self.d.name = s,
@@ -970,7 +1049,7 @@ impl App {
                     self.hero.take();
                     self.prefs.motion = motion;
                     self.prefs.opacity = opacity.clamp(0.1, 1.);
-                    return chrome::material(self.prefs.skin == 1);
+                    return chrome::material(self.prefs.acrylic());
                 }
                 Err(s) => self.note(s),
             },

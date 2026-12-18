@@ -224,6 +224,13 @@ fn main() -> iced::Result {
             .and_then(|s| s.into_string().ok())
             .as_deref()
         {
+            Some("--refresh-shell") if shell::installed() => {
+                if let Err(err) = shell::refresh_version() {
+                    eprintln!("{err}");
+                    std::process::exit(1)
+                }
+                return Ok(());
+            }
             Some("--explorer") => {
                 let _ = shell::monitor();
                 return Ok(());
@@ -265,7 +272,11 @@ fn main() -> iced::Result {
             } else {
                 Size::new(1220., 798.)
             },
-            min_size: Some(Size::new(840., 590.)),
+            min_size: Some(if preview {
+                Size::new(320., 240.)
+            } else {
+                Size::new(840., 590.)
+            }),
             position: chrome::position(),
             transparent: true,
             #[cfg(windows)]
@@ -416,6 +427,7 @@ impl App {
             .find(|p| p.exists());
         let open = file.map_or_else(Task::none, |p| {
             if quick {
+                app.muted = app.prefs.silent_preview;
                 app.prefs.history = false;
                 app.prefs.remember = false;
                 app.update(Msg::Preview(p))
@@ -633,7 +645,14 @@ impl App {
             };
             self.art = demo(&p).map(|i| self.cover(i));
             self.lyrics.clear();
+            self.seeking = None;
+            let duration = self
+                .current
+                .as_ref()
+                .filter(|v| v.path == p)
+                .map_or(0., |v| v.duration);
             self.current = Some(Item {
+                duration,
                 title: title(&p),
                 kind: Kind::from(&p),
                 path: p.clone(),
@@ -830,7 +849,7 @@ impl App {
                 window::Event::Opened { size, .. } => {
                     self.collect_stats();
                     self.size = size;
-                    return chrome::material(self.prefs.skin == 1);
+                    return chrome::material(self.prefs.acrylic());
                 }
                 window::Event::Resized(size) => {
                     self.minimized = size.width < 1. || size.height < 1.;
@@ -1009,7 +1028,7 @@ impl App {
                         async { tokio::time::sleep(Duration::from_millis(330)).await },
                         |_| Msg::Shot,
                     );
-                    return Task::batch([wait, chrome::material(self.prefs.skin == 1)]);
+                    return Task::batch([wait, chrome::material(self.prefs.acrylic())]);
                 }
                 return iced::exit();
             }
@@ -1054,13 +1073,13 @@ impl App {
                 self.remember();
                 self.queue = q;
                 self.index = i;
-                self.paused = false;
                 let from = self
                     .queue
                     .get(i)
                     .and_then(|p| self.prefs.resume.get(p))
                     .copied()
                     .unwrap_or_default();
+                self.paused = self.prefs.start_paused && !self.d.quick;
                 self.start(from)
             }
             Msg::Pause => {
@@ -1138,7 +1157,7 @@ impl App {
                 self.prefs.skin = n;
                 self.prefs.variant = 0;
                 self.prefs.accent.clear();
-                return chrome::material(n == 1);
+                return chrome::material(self.prefs.acrylic());
             }
             Msg::Variant(n) => {
                 self.hero.take();
@@ -1147,6 +1166,11 @@ impl App {
             }
             Msg::Toggle(k) => {
                 let b = match k {
+                    "english" => &mut self.prefs.english,
+                    "translucent" => &mut self.prefs.translucent,
+                    "silent_preview" => &mut self.prefs.silent_preview,
+                    "start_paused" => &mut self.prefs.start_paused,
+                    "hide_timer" => &mut self.prefs.hide_timer,
                     "date" => &mut self.prefs.show_date,
                     "shortcuts" => &mut self.prefs.shortcuts,
                     "recent" => &mut self.prefs.show_recent,
@@ -1164,6 +1188,9 @@ impl App {
                     _ => &mut self.prefs.remember,
                 };
                 *b = !*b;
+                if k == "translucent" {
+                    return chrome::material(self.prefs.acrylic());
+                }
                 if k == "torrents" && !self.prefs.torrents {
                     self.d
                         .jobs
