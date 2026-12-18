@@ -267,7 +267,12 @@ fn main() -> iced::Result {
                 128,
             )
             .ok(),
-            size: if preview {
+            size: if preview
+                && (std::env::args_os().any(|a| a == "--compact-preview")
+                    || model::Settings::load(&data_root(false)).is_ok_and(|s| s.compact_preview))
+            {
+                Size::new(340., 260.)
+            } else if preview {
                 Size::new(920., 640.)
             } else {
                 Size::new(1220., 798.)
@@ -1168,6 +1173,7 @@ impl App {
                 let b = match k {
                     "english" => &mut self.prefs.english,
                     "translucent" => &mut self.prefs.translucent,
+                    "compact_preview" => &mut self.prefs.compact_preview,
                     "silent_preview" => &mut self.prefs.silent_preview,
                     "start_paused" => &mut self.prefs.start_paused,
                     "hide_timer" => &mut self.prefs.hide_timer,

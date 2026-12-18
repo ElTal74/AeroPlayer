@@ -121,6 +121,7 @@ impl Ink {
             "Animaciones" => "Animations",
             "Ondas de luz en la cabecera" => "Header light waves",
             "Abrir contenido en pausa" => "Start playback paused",
+            "Vista rápida compacta al abrir" => "Start with a compact preview",
             "Silenciar la vista rápida" => "Mute quick preview",
             "Ocultar temporizador del reproductor" => "Hide player timer",
             "Fecha" => "Date",

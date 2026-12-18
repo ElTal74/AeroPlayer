@@ -1,4 +1,6 @@
-# AERO Player 2 · Alpha 7
+# AERO Player 2 · Alpha 8
+
+Windows file properties now use the same release number as the app and the installer registry entry.
 
 Choose individual videos or select a whole public YouTube playlist before downloading. Paste one playlist URL in Downloads, choose View playlist and select the videos you have permission to save.
 

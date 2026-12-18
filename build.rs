@@ -1,6 +1,18 @@
 use std::{env, error::Error, fs, path::PathBuf};
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
+    let version = env::var("CARGO_PKG_VERSION")?;
+    let numbers = format!(
+        "{},{},{},{}",
+        env::var("CARGO_PKG_VERSION_MAJOR")?,
+        env::var("CARGO_PKG_VERSION_MINOR")?,
+        env::var("CARGO_PKG_VERSION_PATCH")?,
+        env::var("CARGO_PKG_VERSION_PRE")?
+            .rsplit('.')
+            .next()
+            .and_then(|n| n.parse::<u16>().ok())
+            .unwrap_or_default()
+    );
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("Missing OUT_DIR")?);
     // Generate display assets at build time. Keep the full masters in assets/.
     println!("cargo:rerun-if-changed=assets/covers.png");
@@ -63,8 +75,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             format!(
                 r#"1 ICON "{}"
 1 VERSIONINFO
-FILEVERSION 2,0,0,6
-PRODUCTVERSION 2,0,0,6
+FILEVERSION {numbers}
+PRODUCTVERSION {numbers}
 FILEFLAGS 0x2L
 FILEOS 0x40004L
 FILETYPE 0x1L
@@ -75,10 +87,10 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "David Seva Gonzalvez (ElTal74)"
    VALUE "FileDescription", "AERO Player"
-   VALUE "FileVersion", "2.0.0-alpha.6"
+   VALUE "FileVersion", "{version}"
    VALUE "LegalCopyright", "Copyright 2026 David Seva Gonzalvez"
    VALUE "ProductName", "AERO Player"
-   VALUE "ProductVersion", "2.0.0-alpha.6"
+   VALUE "ProductVersion", "{version}"
   END
  END
  BLOCK "VarFileInfo"
