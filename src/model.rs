@@ -73,6 +73,11 @@ impl Kind {
         }
     }
 }
+pub fn cover_path(p: &Path) -> PathBuf {
+    let mut s = p.as_os_str().to_owned();
+    s.push(".jpg");
+    PathBuf::from(s)
+}
 pub fn ext(p: &Path) -> String {
     p.extension()
         .unwrap_or_default()
@@ -211,9 +216,37 @@ impl Item {
         s
     }
 }
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+pub struct AlbumEdit {
+    pub title: String,
+    pub artist: String,
+    pub cover: Option<PathBuf>,
+    pub hidden: bool,
+}
+impl Item {
+    pub fn album_key(&self) -> String {
+        let title = self.album.trim();
+        if title.is_empty() {
+            return format!(
+                "dir:{}",
+                self.path
+                    .parent()
+                    .unwrap_or(Path::new(""))
+                    .to_string_lossy()
+            );
+        }
+        let artist = if self.album_artist.trim().is_empty() {
+            self.artist.trim()
+        } else {
+            self.album_artist.trim()
+        };
+        format!("tag:{}\0{}", title.to_lowercase(), artist.to_lowercase())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub album_edits: BTreeMap<String, AlbumEdit>,
     pub skin: usize,
     pub variant: usize,
     pub accent: String,
@@ -254,6 +287,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            album_edits: BTreeMap::new(),
             skin: 0,
             variant: 0,
             accent: String::new(),

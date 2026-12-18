@@ -555,10 +555,67 @@ async fn command(
     }
     Ok(())
 }
+fn download_cover(dir: &Path) -> Option<Vec<u8>> {
+    let path = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|f| f.path())
+        .find(|p| {
+            matches!(ext(p).as_str(), "png" | "webp" | "jpeg" | "jpg")
+                && p.symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 16 * 1024 * 1024)
+        })?;
+    let mut reader = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(96 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader.decode().ok()?.thumbnail(720, 720).into_rgb8();
+    let mut data = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 88)
+        .encode_image(&img)
+        .ok()?;
+    Some(data)
+}
+fn embed_cover(source: &Path, data: &[u8]) -> Result<PathBuf> {
+    use lofty::{
+        file::TaggedFileExt,
+        picture::{Picture, PictureType},
+        tag::{Tag, TagExt},
+    };
+    let mut audio = lofty::read_from_path(source)?;
+    let ty = audio.primary_tag_type();
+    if audio.primary_tag().is_none() {
+        audio.insert_tag(Tag::new(ty));
+    }
+    let tag = audio
+        .primary_tag_mut()
+        .context("Sin etiquetas compatibles")?;
+    let mut pic = Picture::from_reader(&mut io::Cursor::new(data))?;
+    pic.set_pic_type(PictureType::CoverFront);
+    tag.remove_picture_type(PictureType::CoverFront);
+    tag.push_picture(pic);
+    let tagged = source.with_file_name(format!(".aero-tagged.{}", ext(source)));
+    fs::copy(source, &tagged)?;
+    tag.save_to_path(&tagged, Default::default())?;
+    ensure!(
+        lofty::read_from_path(&tagged)?
+            .tags()
+            .iter()
+            .any(|tag| tag.pictures().iter().any(|p| p.data() == data)),
+        "No se pudo verificar la portada"
+    );
+    Ok(tagged)
+}
 pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf> {
     progress.check()?;
     let tmp =
         tempfile::tempdir_in(&dest).context("No se puede escribir en la carpeta de destino")?;
+    let mut sidecar = None;
     let (path, name) = match job {
         Job::Torrent(p, input, hash) => {
             return crate::torrent::download(&p, &dest, &input, hash, &progress).await;
@@ -704,6 +761,7 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
             }
             let format = fmt.to_ascii_lowercase();
             if audio {
+                dl.arg("--write-thumbnail");
                 dl.args([
                     "-f",
                     "ba/b",
@@ -750,6 +808,23 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
                 .context("Falta el nombre")?
                 .to_string_lossy()
                 .to_string();
+            let p = if audio {
+                let dir = tmp.path().to_owned();
+                let (file, extra) = tokio::task::spawn_blocking(move || {
+                    if let Some(data) = download_cover(&dir) {
+                        if let Ok(tagged) = embed_cover(&p, &data) {
+                            return (tagged, None);
+                        }
+                        return (p, Some(data));
+                    }
+                    (p, None)
+                })
+                .await?;
+                sidecar = extra;
+                file
+            } else {
+                p
+            };
             (p, name)
         }
         other => {
@@ -770,9 +845,15 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
     let file = tempfile::NamedTempFile::new_in(&dest)?;
     let tmp_path = file.into_temp_path();
     fs::rename(&path, &tmp_path)?;
-    publish(
+    let saved = publish(
         tempfile::NamedTempFile::from_parts(File::open(&tmp_path)?, tmp_path),
         &dest,
         &name,
-    )
+    )?;
+    if let Some(data) = sidecar
+        && let Ok(mut f) = File::create_new(crate::model::cover_path(&saved))
+    {
+        let _ = f.write_all(&data);
+    }
+    Ok(saved)
 }

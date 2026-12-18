@@ -147,6 +147,123 @@ impl App {
         }
         column![r, disks].spacing(19).into()
     }
+    pub fn album_dialog(&self) -> Option<El<'_>> {
+        use albums::Action as B;
+        let d = self.albums.dialog.as_ref()?;
+        let i = self.ink();
+        let a = &self.albums.albums[d.id];
+        let art: El = if let Some(path) = &d.draft.cover {
+            w::image(path.clone())
+                .width(72)
+                .height(72)
+                .content_fit(ContentFit::Cover)
+                .border_radius(8)
+                .into()
+        } else if a.cover.is_some() {
+            center(icon("music", 24., i.sub))
+                .width(72)
+                .height(72)
+                .into()
+        } else {
+            self.album_cover(d.id, 72.)
+        };
+        let mut body = column![
+            row![
+                art,
+                column![label(short(&a.title, 29)), i.small(short(&a.artist, 32))]
+                    .spacing(5)
+                    .width(Fill),
+                i.ib("close", "Cerrar", B::Cancel.into(), false)
+            ]
+            .align_y(Center)
+            .spacing(14),
+            line(i)
+        ]
+        .spacing(12);
+        if d.editing {
+            body =
+                body.push(i.small("Nombre del álbum"))
+                    .push(
+                        text_input("Álbum", &d.draft.title)
+                            .on_input(|s| B::Title(s).into())
+                            .style(input_look)
+                            .padding(10),
+                    )
+                    .push(i.small("Artista del álbum"))
+                    .push(
+                        text_input("Artista", &d.draft.artist)
+                            .on_input(|s| B::Artist(s).into())
+                            .style(input_look)
+                            .padding(10),
+                    )
+                    .push(
+                        row![
+                            i.btn("photo", "Cambiar portada", B::Pick.into(), Soft),
+                            d.draft.cover.as_ref().map(|_| i.btn(
+                                "undo",
+                                "Usar original",
+                                B::Clear.into(),
+                                Plain
+                            ))
+                        ]
+                        .spacing(6),
+                    )
+                    .push(i.small(
+                        "Los cambios se guardan en AERO. Se conservan los archivos originales.",
+                    ))
+                    .push(
+                        row![
+                            h(),
+                            i.btn("", "Cancelar", B::Cancel.into(), Plain),
+                            i.btn("check", "Guardar", B::Save.into(), Solid)
+                        ]
+                        .spacing(8),
+                    );
+        } else {
+            body = body
+                .push(i.btn("play", "Reproducir álbum", B::Play.into(), Plain))
+                .push(i.btn("brush", "Editar álbum", B::Edit.into(), Plain));
+            if self.prefs.album_edits.contains_key(&a.key) && !self.albums.hidden {
+                body =
+                    body.push(i.btn("undo", "Restaurar datos originales", B::Reset.into(), Plain))
+            }
+            body = body.push(line(i)).push(i.btn(
+                if self.albums.hidden { "undo" } else { "trash" },
+                if self.albums.hidden {
+                    "Restaurar álbum"
+                } else {
+                    "Quitar de Álbumes"
+                },
+                B::Hide.into(),
+                Plain,
+            ));
+            if !self.albums.hidden {
+                body =
+                    body.push(i.small("Puedes recuperarlo en Ocultos. Las canciones se conservan."))
+            }
+        }
+        if !d.error.is_empty() {
+            body = body.push(i.small(short(&d.error, 85)))
+        }
+        let panel = container(body).padding(22).width(438).style(move |_| {
+            let mut s = i.panel();
+            s.background = Some(alpha(i.surface, 1.).into());
+            s
+        });
+        Some(
+            stack![
+                mouse_area(
+                    container(space())
+                        .width(Fill)
+                        .height(Fill)
+                        .style(|_| container::background(alpha(Color::BLACK, 0.46)))
+                )
+                .on_press(B::Cancel.into()),
+                center(w::opaque(panel))
+            ]
+            .into(),
+        )
+    }
     fn album_cover(&self, id: usize, edge: f32) -> El<'_> {
         if let Some(Some(handle)) = self.albums.art.get(&id) {
             return w::image(handle.clone())
@@ -213,7 +330,15 @@ impl App {
                     row![
                         i.small(format!("{:02}", n + 1)).width(32),
                         name,
-                        i.small(short(&t.artist, 20)).width(154),
+                        i.small(short(
+                            if t.artist.is_empty() {
+                                &a.artist
+                            } else {
+                                &t.artist
+                            },
+                            20
+                        ))
+                        .width(154),
                         i.small(duration).width(62)
                     ]
                     .align_y(Center)
@@ -263,7 +388,26 @@ impl App {
             .spacing(8)
             .into();
         }
+        let switch = i.btn(
+            "eye",
+            if shelf.hidden {
+                "Volver a álbumes"
+            } else {
+                "Ocultos"
+            },
+            albums::Action::Hidden.into(),
+            Plain,
+        );
+        let has_hidden = shelf.hidden || self.prefs.album_edits.values().any(|e| e.hidden);
         if shelf.matches.is_empty() {
+            if has_hidden {
+                return center(
+                    column![i.small("No hay álbumes que coincidan"), switch]
+                        .align_x(Center)
+                        .spacing(12),
+                )
+                .into();
+            }
             if self.prefs.folders.is_empty() {
                 return self.empty(
                     "library",
@@ -292,6 +436,9 @@ impl App {
         .height(36)
         .align_y(Center)
         .spacing(8);
+        if has_hidden {
+            bar = bar.push(switch)
+        }
         if shelf.pages() > 1 {
             if shelf.page > 0 {
                 bar = bar.push(i.ib(
@@ -342,7 +489,13 @@ impl App {
                     style.border = iced::Border::default().rounded(17);
                     style
                 });
-            grid = grid.push(tip(card, format!("{} · {}", a.title, a.artist)))
+            grid = grid.push(tip(
+                mouse_area(card).on_right_press(albums::Action::Menu(id).into()),
+                format!(
+                    "{} · {}   ·   Clic derecho para opciones",
+                    a.title, a.artist
+                ),
+            ))
         }
         column![
             bar,
@@ -499,7 +652,10 @@ impl App {
                             "{} {} {} {}",
                             item.title,
                             item.artist,
-                            item.album,
+                            self.album_edit(item).map_or_else(
+                                || item.album.clone(),
+                                |a| format!("{} {}", a.title, a.artist)
+                            ),
                             item.path.display()
                         ))
                         .contains(&q)
@@ -593,7 +749,10 @@ impl App {
                 if library {
                     r = r.push(i.small(short(&t.artist, 17)).width(130));
                     if self.wide() >= 900. {
-                        r = r.push(i.small(short(&t.album, 16)).width(120))
+                        r = r.push(
+                            i.small(short(self.album_edit(t).map_or(&t.album, |a| &a.title), 16))
+                                .width(120),
+                        )
                     }
                     r = r.push(
                         i.small(if t.duration > 0. {
@@ -854,7 +1013,7 @@ impl App {
                 .into()
         } else {
             let side = (self.size.height * 0.36).min(390.);
-            let art: El = if let Some(pic) = &self.art {
+            let art: El = if let Some(pic) = self.playback_art() {
                 w::image(pic.clone())
                     .width(side)
                     .height(side)
@@ -872,7 +1031,10 @@ impl App {
                 art,
                 pad(16.),
                 text(short(&t.title, 35)).size(25).font(BOLD),
-                i.small(short(&t.artist, 48))
+                i.small(short(
+                    self.playback_edit().map_or(&t.artist, |e| &e.artist),
+                    48
+                ))
             ]
             .align_x(Center)
             .spacing(4);

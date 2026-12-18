@@ -377,6 +377,15 @@ async fn play(
                 let a = im.thumbnail(640, 640).into_rgba8();
                 cover = Some(Handle::from_rgba(a.width(), a.height(), a.into_raw()));
             }
+            if cover.is_none() {
+                let sidecar = crate::model::cover_path(&path);
+                if sidecar
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 4 * 1024 * 1024)
+                {
+                    cover = Some(Handle::from_path(sidecar));
+                }
+            }
             if let Ok(s) = std::fs::read_to_string(path.with_extension("lrc")) {
                 lyrics = parse_lines(&s)
             }

@@ -74,6 +74,7 @@ impl Page {
 }
 #[derive(Debug, Clone)]
 enum Msg {
+    AlbumAction(albums::Action),
     AlbumArt(Arc<()>, usize, Option<Handle>),
     AlbumPage(usize),
     Album(Option<usize>),
@@ -879,6 +880,12 @@ impl App {
                 ..
             })) => {
                 use keyboard::{Key, key::Named};
+                if self.albums.dialog.is_some() {
+                    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
+                        self.albums.dialog = None
+                    }
+                    return Task::none();
+                }
                 if self.quick_file.is_some() {
                     return match key.as_ref() {
                         Key::Named(Named::Escape | Named::Space) => self.update(Msg::Exit),
@@ -1206,6 +1213,7 @@ impl App {
                     }
                 }
             }
+            Msg::AlbumAction(a) => return self.album_action(a),
             Msg::AlbumArt(key, id, handle) => {
                 return self.albums.finish(key, id, handle, &self.library);
             }

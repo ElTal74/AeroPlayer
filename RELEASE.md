@@ -1,4 +1,10 @@
-# AERO Player 2 · Alpha 8
+# AERO Player 2 · Alpha 9
+
+Right-click an album to play it, change its title, artist or artwork, or hide it from Albums. You can restore the original details or bring a hidden album back from **Ocultos**. Edits stay in your local library and preserve your music files.
+
+New audio downloads use the source video's thumbnail when available. AERO embeds the artwork in MP3, M4A, FLAC, WAV, Ogg Vorbis and Opus downloads. If the file cannot carry the picture, AERO tries to save a companion JPEG.
+
+## Previous improvements
 
 Windows file properties now use the same release number as the app and the installer registry entry.
 

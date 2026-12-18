@@ -160,6 +160,9 @@ impl App {
                 ..Default::default()
             });
         let mut layers = stack![body];
+        if let Some(dialog) = self.album_dialog() {
+            return layers.push(w::opaque(dialog)).into();
+        }
         if self.d.help {
             let guide=column![icon("logo",40.,i.accent),text("Bienvenido a AERO").font(BOLD).size(26),text("Abre un archivo con Ctrl + O o arrástralo aquí. Añade una carpeta para indexar música y vídeo. Ctrl + K busca en todas las secciones.").size(16),i.btn("check","Entendido",desk::Action::Help.into(),Solid)].spacing(20);
             layers = layers.push(w::opaque(
@@ -650,7 +653,7 @@ impl App {
             .padding(8)
             .into();
         }
-        let art: El = if let Some(a) = &self.art {
+        let art: El = if let Some(a) = self.playback_art() {
             w::image(a.clone())
                 .width(48)
                 .height(48)
@@ -671,7 +674,10 @@ impl App {
                 text(short(&t.title, (self.size.width / 55.) as usize))
                     .size(14)
                     .font(SEMI),
-                i.small(short(&t.artist, 20))
+                i.small(short(
+                    self.playback_edit().map_or(&t.artist, |e| &e.artist),
+                    20
+                ))
             ]
             .spacing(3),
             i.ib(

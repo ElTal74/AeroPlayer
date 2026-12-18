@@ -31,7 +31,7 @@ async fn download_formats() -> Result<()> {
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=codec_type",
+                "stream=codec_type:stream_disposition=attached_pic",
                 "-of",
                 "csv=p=0",
             ])
@@ -39,11 +39,22 @@ async fn download_formats() -> Result<()> {
             .output()
             .await?;
         let streams = String::from_utf8_lossy(&info.stdout);
+        if !matches!(fmt, "MP4" | "MKV" | "WEBM") && std::env::var_os("AERO_EXPECT_COVER").is_some()
+        {
+            let embedded = aero_player::model::Item::read(&path, true).embedded == Some(true);
+            let extra = aero_player::model::cover_path(&path);
+            ensure!(
+                embedded || image::open(extra).is_ok(),
+                "{fmt}: missing thumbnail"
+            );
+            println!("{fmt} embedded={embedded}");
+        }
         ensure!(
             info.status.success()
                 && path.extension().unwrap() == fmt.to_lowercase().as_str()
                 && streams.contains("audio")
-                && (streams.contains("video") == matches!(fmt, "MP4" | "MKV" | "WEBM")),
+                && (streams.lines().any(|l| l.starts_with("video,0"))
+                    == matches!(fmt, "MP4" | "MKV" | "WEBM")),
             "{fmt}: {streams}"
         );
         println!(
