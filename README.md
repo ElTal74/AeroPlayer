@@ -1,23 +1,30 @@
-# AERO Player 2.0.0 Alpha 6 · Windows, Linux y macOS
+# AERO Player 2.0.0 Alpha 10 · Windows, Linux y macOS
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
 Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edición de desarrollo está en español de España. No envía telemetría ni muestra publicidad.
 
-[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.6) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
+[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.10) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
 
 ![AERO Player en Ónix](website/0-home.png)
+
+## Novedades
+
+- En **Biblioteca › Álbumes**, haz clic derecho y elige **Ocultar álbum**. Para recuperarlo entra en **Ocultos**, haz clic derecho y pulsa **Mostrar álbum**. La visibilidad es independiente de los datos editados y los archivos originales se conservan.
+- En el menú clásico del Explorador de Windows, **Comprimir con AERO…** y **Extraer con AERO…** abren una ventana compacta. Elige el nombre, la carpeta y las opciones antes de empezar. En Windows 11 puede ser necesario pulsar **Mostrar más opciones**. El conversor y el visor ofrecen las mismas opciones.
+- En **Ajustes › General** puedes elegir el formato predeterminado del Explorador y el cierre automático al terminar correctamente. **Ajustes › Multimedia** permite personalizar el tamaño de las portadas, el formato de descarga, el temporizador y el salto de reproducción con Mayús y las flechas izquierda y derecha.
+- En **Descargas**, pega un enlace de una lista pública de YouTube y elige **Ver lista** para seleccionar vídeos con permiso de descarga. Cuando la fuente proporciona una miniatura compatible, AERO intenta incorporarla al audio.
 
 ## Elegir una descarga
 
 | Archivo | Uso |
 | --- | --- |
-| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/setup.exe) | Instalar para tu cuenta de Windows |
-| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
-| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Windows-x64.zip) | Usar la versión portable |
-| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
-| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/AERO-macOS-arm64.zip) | macOS con Apple silicon |
-| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.6/SHA256SUMS-all.txt) | Verificar las descargas |
+| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/setup.exe) | Instalar para tu cuenta de Windows |
+| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
+| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Windows-x64.zip) | Usar la versión portable |
+| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
+| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-macOS-arm64.zip) | macOS con Apple silicon |
+| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/SHA256SUMS-all.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 
@@ -64,7 +71,7 @@ La reescritura se instala en una carpeta independiente y guarda los datos por se
 - Conversión local de imágenes y medios. Crea ZIP y 7Z con AES-256 opcional, TAR.GZ y TAR.XZ. Explora y extrae ZIP, RAR, 7Z, TAR, GZ, XZ, TAR.GZ, TAR.XZ, CAB e ISO 9660/Joliet en carpeta nueva, con límites de 8 GiB de salida y 25 000 entradas. Para extraer solo un archivo o carpeta, introduce su ruta interna. No se sobrescribe una carpeta existente. No se admite toda variante de RAR, un archivo multivolumen ni todas las imágenes de disco.
 - Abre un archivo .torrent v1 para consultar su índice local. Elige el destino y opcionalmente los números de archivo. Solo «Iniciar descarga» conecta con rastreadores y pares, que podrán ver tu IP. Utiliza contenido autorizado. Sin DHT, escucha, reenvío de puertos ni descubrimiento de red local. Necesita un rastreador operativo y pares accesibles. Pausa y reanuda la descarga en Tareas durante la sesión. Desactiva BitTorrent en Ajustes › Sistema.
 - En **Descargas**, pulsa **Preparar descargas** en Windows x64 para instalar o actualizar yt-dlp. AERO instala también Deno, FFmpeg y ffprobe si faltan. Comprueba el SHA-256 publicado en GitHub para cada paquete oficial antes de guardarlo en la subcarpeta `tools` de los datos de AERO. Las instalaciones del sistema se conservan. Se necesita internet y hasta 300 MB de descarga para una instalación nueva.
-- Pega uno o varios enlaces públicos separados por espacios y elige una resolución preferida para MP4, MKV o WebM, o extrae MP3, M4A, FLAC, WAV, OGG u Opus. AERO procesa un elemento por enlace y guarda el resultado en la carpeta de destino. Solo para contenido propio o autorizado. La compatibilidad depende de la página, el contenido y el motor. No se importan sesiones del navegador. La aplicación no desbloquea vídeos privados ni contenido protegido por DRM. Si un enlace devuelve un error de acceso, comprueba los permisos y actualiza el motor.
+- Pega uno o varios enlaces públicos separados por espacios y elige una resolución preferida para MP4, MKV o WebM, o extrae MP3, M4A, FLAC, WAV, OGG u Opus. AERO procesa los enlaces individuales o los elementos seleccionados en una lista y guarda el resultado en la carpeta de destino. Solo para contenido propio o autorizado. La compatibilidad depende de la página, el contenido y el motor. No se importan sesiones del navegador. La aplicación no desbloquea vídeos privados ni contenido protegido por DRM. Si un enlace devuelve un error de acceso, comprueba los permisos y actualiza el motor.
 
 ## Límites de la alfa
 

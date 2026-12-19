@@ -5,6 +5,7 @@ mod chrome;
 mod desk;
 mod glass;
 mod paint;
+mod parcel;
 mod setup;
 #[cfg(windows)]
 mod shell;
@@ -74,6 +75,12 @@ impl Page {
 }
 #[derive(Debug, Clone)]
 enum Msg {
+    CoverSize(u16),
+    SleepMinutes(u16),
+    JumpSeconds(u16),
+    DownloadFormat(usize),
+    ArchiveFormat(usize),
+    Parcel(parcel::Action),
     AlbumAction(albums::Action),
     AlbumArt(Arc<()>, usize, Option<Handle>),
     AlbumPage(usize),
@@ -140,6 +147,7 @@ struct App {
     benchmark: bool,
     first: Option<Instant>,
     frames: usize,
+    parcel: Option<parcel::Panel>,
     setup: bool,
     quick_file: Option<PathBuf>,
     associations: bool,
@@ -245,10 +253,24 @@ fn main() -> iced::Result {
             _ => {}
         }
     }
+    let archive_window = std::env::args_os().any(|a| a == "--zip" || a == "--extract")
+        && std::env::args_os()
+            .skip(1)
+            .any(|p| !p.to_string_lossy().starts_with("--") && Path::new(&p).exists());
+    let compact_size = Size::new(
+        508.,
+        if std::env::args_os().any(|a| a == "--extract") {
+            400.
+        } else {
+            456.
+        },
+    );
     let preview = std::env::args_os().any(|a| a == "--quick");
     iced::application(App::new, App::update, App::view)
         .title(|app: &App| {
-            if app.setup {
+            if app.parcel.as_ref().is_some_and(|p| p.standalone) {
+                "AERO · Archivos"
+            } else if app.setup {
                 "Instalar AERO Player 2"
             } else {
                 "AERO Player"
@@ -268,7 +290,9 @@ fn main() -> iced::Result {
                 128,
             )
             .ok(),
-            size: if preview
+            size: if archive_window {
+                compact_size
+            } else if preview
                 && (std::env::args_os().any(|a| a == "--compact-preview")
                     || model::Settings::load(&data_root(false)).is_ok_and(|s| s.compact_preview))
             {
@@ -278,7 +302,9 @@ fn main() -> iced::Result {
             } else {
                 Size::new(1220., 798.)
             },
-            min_size: Some(if preview {
+            min_size: Some(if archive_window {
+                compact_size
+            } else if preview {
                 Size::new(320., 240.)
             } else {
                 Size::new(840., 590.)
@@ -368,6 +394,7 @@ impl App {
             PathBuf::new()
         };
         let mut app = Self {
+            parcel: None,
             quick_file: None,
             associations,
             hotkeys,
@@ -421,6 +448,7 @@ impl App {
             cancel: Arc::default(),
             editor: text_editor::Content::new(),
         };
+        app.d.fmt = app.prefs.download_format;
         if review && args.iter().any(|s| s == "--session") {
             app.queue = (0..6).map(session).collect();
             app.start(0.);
@@ -437,8 +465,17 @@ impl App {
                 app.prefs.history = false;
                 app.prefs.remember = false;
                 app.update(Msg::Preview(p))
-            } else if args.iter().any(|a| a == "--zip" || a == "--extract") && !review && !setup {
-                app.desk(desk::Action::ShellJob(p, args.iter().any(|a| a == "--zip")))
+            } else if args.iter().any(|a| a == "--zip" || a == "--extract") && !setup {
+                let mut panel = parcel::Panel::new(
+                    vec![p],
+                    args.iter()
+                        .any(|a| a == "--zip")
+                        .then_some(app.prefs.archive_format),
+                    true,
+                );
+                panel.auto = app.prefs.archive_close;
+                app.parcel = Some(panel);
+                Task::none()
             } else if args.iter().any(|a| a == "--convert") {
                 app.desk(desk::Action::ToConvert(p))
             } else {
@@ -452,13 +489,14 @@ impl App {
             app.tab = 3;
             app.prefs.folders = vec![app.root.join("album-fixture")];
             app.scan(true)
-        } else if quick || app.prefs.folders.is_empty() {
+        } else if app.parcel.is_some() || quick || app.prefs.folders.is_empty() {
             Task::none()
         } else {
             app.scan(false)
         };
         #[cfg(windows)]
-        let check = if !quick
+        let check = if app.parcel.is_none()
+            && !quick
             && !review
             && !setup
             && app.prefs.updates
@@ -549,7 +587,11 @@ impl App {
         if let Some(engine) = &self.engine {
             engine.spectrum.store(spectrum, Ordering::Relaxed)
         }
-        let interval = if audio_visible && self.engine.is_some() && video {
+        let interval = if self.parcel.as_ref().is_some_and(|p| p.progress.is_some())
+            && self.engine.is_none()
+        {
+            150
+        } else if audio_visible && self.engine.is_some() && video {
             16
         } else if spectrum && self.engine.is_some() {
             if self.prefs.motion {
@@ -598,11 +640,15 @@ impl App {
         ])
     }
     fn show_stats(&self) -> bool {
-        self.prefs.stats && self.page == Home && !self.minimized && !self.setup
+        self.parcel.is_none()
+            && self.prefs.stats
+            && self.page == Home
+            && !self.minimized
+            && !self.setup
     }
     fn collect_stats(&mut self) {
         if self.show_stats() && Instant::now() >= self.d.next_sample {
-            if let Some(stats) = self.d.monitor.sample() {
+            if let Some(stats) = self.d.monitor.get_or_insert_with(desk::monitor).sample() {
                 self.d.stats = stats
             }
             self.d.next_sample = Instant::now() + Duration::from_millis(1800);
@@ -614,7 +660,7 @@ impl App {
         }
         if p == Download {
             if self.d.fmt > 9 || self.d.fmt == 3 {
-                self.d.fmt = 0
+                self.d.fmt = self.prefs.download_format
             }
             if !self.d.preparing {
                 self.d.tool_status = aero_player::tools::status();
@@ -627,6 +673,9 @@ impl App {
             self.past.push(self.page);
             self.future.clear();
             self.page = p;
+            if p != Home {
+                self.d.monitor = None
+            }
             self.query.clear();
             self.tab = 0
         }
@@ -649,21 +698,17 @@ impl App {
                 position: from,
                 ..Default::default()
             };
-            self.art = demo(&p).map(|i| self.cover(i));
-            self.lyrics.clear();
             self.seeking = None;
-            let duration = self
-                .current
-                .as_ref()
-                .filter(|v| v.path == p)
-                .map_or(0., |v| v.duration);
-            self.current = Some(Item {
-                duration,
-                title: title(&p),
-                kind: Kind::from(&p),
-                path: p.clone(),
-                ..Default::default()
-            });
+            if self.current.as_ref().is_none_or(|t| t.path != p) {
+                self.art = demo(&p).map(|i| self.cover(i));
+                self.lyrics.clear();
+                self.current = Some(Item {
+                    title: title(&p),
+                    kind: Kind::from(&p),
+                    path: p.clone(),
+                    ..Default::default()
+                });
+            }
             self.engine = Some(audio::start(
                 p,
                 from,
@@ -688,6 +733,16 @@ impl App {
     }
     fn update(&mut self, msg: Msg) -> Work {
         match msg {
+            Msg::CoverSize(n) => self.prefs.cover_size = n.clamp(112, 200),
+            Msg::SleepMinutes(n) => self.prefs.sleep_minutes = n.clamp(5, 180),
+            Msg::JumpSeconds(n) => self.prefs.jump_seconds = n.clamp(1, 60),
+            Msg::DownloadFormat(n) if matches!(n,0..=2|4..=9) => {
+                self.prefs.download_format = n;
+                self.d.fmt = n
+            }
+            Msg::DownloadFormat(_) => {}
+            Msg::ArchiveFormat(n) => self.prefs.archive_format = n.min(3),
+            Msg::Parcel(a) => return self.parcel_action(a),
             Msg::QueueIndex(n) => {
                 self.remember();
                 self.index = n;
@@ -866,6 +921,9 @@ impl App {
                     return win(|id| window::is_maximized(id).map(Msg::Maximized));
                 }
                 window::Event::FileDropped(p) => {
+                    if self.parcel.is_some() || self.albums.dialog.is_some() {
+                        return Task::none();
+                    }
                     return if self.page == Convert {
                         self.desk(desk::Action::Inputs(vec![p]))
                     } else {
@@ -880,6 +938,12 @@ impl App {
                 ..
             })) => {
                 use keyboard::{Key, key::Named};
+                if self.parcel.is_some() {
+                    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
+                        return self.parcel_action(parcel::Action::Close);
+                    }
+                    return Task::none();
+                }
                 if self.albums.dialog.is_some() {
                     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
                         self.albums.dialog = None
@@ -909,6 +973,20 @@ impl App {
                     Key::Named(Named::Escape) => Msg::Back,
                     Key::Named(Named::F11) => Msg::Full,
                     Key::Named(Named::Space) => Msg::Pause,
+                    Key::Named(dir @ (Named::ArrowLeft | Named::ArrowRight))
+                        if modifiers.shift() && self.current.is_some() =>
+                    {
+                        let sign = if dir == Named::ArrowLeft { -1. } else { 1. };
+                        let end = self.current.as_ref().map_or(0., |t| t.duration);
+                        if end <= 0. {
+                            return Task::none();
+                        }
+                        desk::Action::Jump(
+                            (self.frame.position + sign * self.prefs.jump_seconds as f32)
+                                .clamp(0., (end - 0.1).max(0.)),
+                        )
+                        .into()
+                    }
                     Key::Named(Named::ArrowRight) => Msg::Skip(1),
                     Key::Named(Named::ArrowLeft) => Msg::Skip(-1),
                     _ => return Task::none(),
@@ -933,19 +1011,25 @@ impl App {
                 self.albums.selected = None;
             }
             Msg::Back => {
-                self.albums = Default::default();
                 if let Some(p) = self.past.pop() {
+                    self.albums = Default::default();
                     self.future.push(self.page);
                     self.page = p;
+                    if p != Home {
+                        self.d.monitor = None
+                    }
                     self.tab = 0;
                     self.query.clear()
                 }
             }
             Msg::Forward => {
-                self.albums = Default::default();
                 if let Some(p) = self.future.pop() {
+                    self.albums = Default::default();
                     self.past.push(self.page);
                     self.page = p;
+                    if p != Home {
+                        self.d.monitor = None
+                    }
                     self.tab = 0;
                     self.query.clear()
                 }
@@ -958,6 +1042,9 @@ impl App {
                 return win(|id| window::minimize(id, true));
             }
             Msg::Exit => {
+                if self.parcel.is_some() {
+                    return self.parcel_action(parcel::Action::Close);
+                }
                 if let Some((_, _, s)) = &self.d.active {
                     s.cancel.store(true, Ordering::Relaxed);
                     self.d.jobs.clear();
@@ -967,6 +1054,7 @@ impl App {
                 if self.installing {
                     return Task::none();
                 }
+                self.cancel.store(true, Ordering::Relaxed);
                 if self.quick_file.is_some() {
                     return iced::exit();
                 }
@@ -1088,6 +1176,7 @@ impl App {
                 let from = self
                     .queue
                     .get(i)
+                    .filter(|_| self.prefs.remember && !self.d.quick)
                     .and_then(|p| self.prefs.resume.get(p))
                     .copied()
                     .unwrap_or_default();
@@ -1180,6 +1269,7 @@ impl App {
                 let b = match k {
                     "english" => &mut self.prefs.english,
                     "translucent" => &mut self.prefs.translucent,
+                    "archive_close" => &mut self.prefs.archive_close,
                     "compact_preview" => &mut self.prefs.compact_preview,
                     "silent_preview" => &mut self.prefs.silent_preview,
                     "start_paused" => &mut self.prefs.start_paused,
@@ -1197,12 +1287,16 @@ impl App {
                     "sessions" => &mut self.prefs.sessions,
                     "stats" => &mut self.prefs.stats,
                     "motion" => &mut self.prefs.motion,
+                    "task_history" => &mut self.prefs.task_history,
                     "history" => &mut self.prefs.history,
                     _ => &mut self.prefs.remember,
                 };
                 *b = !*b;
                 if k == "translucent" {
                     return chrome::material(self.prefs.acrylic());
+                }
+                if k == "stats" && !self.prefs.stats {
+                    self.d.monitor = None
                 }
                 if k == "torrents" && !self.prefs.torrents {
                     self.d

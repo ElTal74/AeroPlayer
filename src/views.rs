@@ -15,7 +15,7 @@ fn heading<'a>(t: impl Into<String>) -> w::Text<'a> {
 fn label<'a>(t: impl Into<String>) -> w::Text<'a> {
     text(t.into()).size(17).font(SEMI)
 }
-fn input_look(theme: &Theme, status: w::text_input::Status) -> w::text_input::Style {
+pub(crate) fn input_look(theme: &Theme, status: w::text_input::Status) -> w::text_input::Style {
     let mut style = w::text_input::default(theme, status);
     let fg = theme.palette().text;
     style.border.radius = 10.into();
@@ -228,11 +228,11 @@ impl App {
                     body.push(i.btn("undo", "Restaurar datos originales", B::Reset.into(), Plain))
             }
             body = body.push(line(i)).push(i.btn(
-                if self.albums.hidden { "undo" } else { "trash" },
+                "eye",
                 if self.albums.hidden {
-                    "Restaurar álbum"
+                    "Mostrar álbum"
                 } else {
-                    "Quitar de Álbumes"
+                    "Ocultar álbum"
                 },
                 B::Hide.into(),
                 Plain,
@@ -458,25 +458,27 @@ impl App {
                 ))
             }
         }
+        let edge = self.prefs.cover_size;
+        let chars = (edge / 8) as usize;
         let mut grid = row![].spacing(8);
         for &id in shelf.visible() {
             let a = &shelf.albums[id];
             let card = column![
-                self.album_cover(id, 150.),
+                self.album_cover(id, edge as f32),
                 pad(10.),
-                text(short(&a.title, 20))
+                text(short(&a.title, chars))
                     .font(SEMI)
                     .size(14)
                     .align_x(Center)
                     .width(Fill)
                     .wrapping(w::text::Wrapping::None),
                 pad(3.),
-                i.small(short(&a.artist, 21))
+                i.small(short(&a.artist, chars + 2))
                     .align_x(Center)
                     .width(Fill)
                     .wrapping(w::text::Wrapping::None)
             ]
-            .width(150)
+            .width(edge as f32)
             .align_x(Center);
             let card = button(card)
                 .padding(10)
@@ -523,7 +525,7 @@ impl App {
         let mut header = row![heading(title), h()].spacing(10).align_y(Center);
         if !global && !self.prefs.folders.is_empty() {
             if self.d.scanning {
-                header = header.push(i.btn("close", "Cancelar escaneo", A::Cancel.into(), Soft))
+                header = header.push(i.btn("close", "Cancelar escaneo", A::CancelScan.into(), Soft))
             } else if library {
                 header = header.push(i.ib("repeat", "Volver a escanear", A::Scan.into(), false))
             }
@@ -684,6 +686,11 @@ impl App {
                         2 => item.kind == Kind::Video && episode(&item.title),
                         _ => item.kind == Kind::Audio,
                     }
+                })
+                .take(if library && self.tab == 4 {
+                    usize::MAX
+                } else {
+                    self.d.limit.saturating_add(1)
                 })
                 .collect::<Vec<_>>();
             if library && self.tab == 4 {
@@ -1120,9 +1127,11 @@ impl App {
                 i.btn(
                     "clock",
                     if self.d.sleep.is_some() {
-                        "Cancelar pausa"
+                        i.tr("Cancelar pausa").to_owned()
+                    } else if self.prefs.english {
+                        format!("Pause in {} min", self.prefs.sleep_minutes)
                     } else {
-                        "Pausar en 30 min"
+                        format!("Pausar en {} min", self.prefs.sleep_minutes)
                     },
                     A::Timer.into(),
                     Plain,
@@ -1267,14 +1276,8 @@ impl App {
                 }
             }
             if item.kind == Kind::Archive {
-                tools = tools
-                    .push(
-                        field("Contraseña", &self.d.password, "pass")
-                            .secure(true)
-                            .width(170),
-                    )
-                    .push(i.btn("folder", "Destino", A::Destination.into(), Soft))
-                    .push(i.btn("download", "Extraer", A::Enqueue("extract").into(), Solid));
+                tools =
+                    tools.push(i.btn("download", "Extraer…", A::Enqueue("extract").into(), Solid));
                 body = body
                     .push(field(
                         "Ruta interna de archivo o carpeta · en blanco para extraer todo",
@@ -1462,13 +1465,7 @@ impl App {
                     .style(move |_| i.panel()),
             )
         }
-        if zip {
-            if matches!(self.tab, 1 | 3) {
-                b = b.push(
-                    field("Contraseña opcional · AES-256", &self.d.password, "pass").secure(true),
-                )
-            }
-        } else {
+        if !zip {
             let mut formats = row![].spacing(5);
             for (n, f) in jobs::FORMATS.iter().enumerate() {
                 if dl && (n == 3 || n > 9) {
@@ -1530,7 +1527,11 @@ impl App {
         } else {
             ("convert", "Convertir")
         };
-        b = b.push(line(i)).push(self.output()).push(i.btn(
+        b = b.push(line(i));
+        if !zip {
+            b = b.push(self.output())
+        }
+        b = b.push(i.btn(
             if dl {
                 "download"
             } else if zip {
@@ -1582,7 +1583,13 @@ impl App {
         } else {
             b = b.push(i.small("No hay operaciones en curso."))
         }
-        for (j, _) in &self.d.jobs {
+        if self.d.jobs.len() > 12 {
+            b = b.push(i.small(format!(
+                "{} tareas pendientes · Próximas 12",
+                self.d.jobs.len()
+            )))
+        }
+        for (j, _) in self.d.jobs.iter().take(12) {
             b = b.push(i.small(j.label()))
         }
         if self.d.retry.is_some() {
@@ -1644,7 +1651,12 @@ impl App {
                 "Elegir los tiempos de inicio y final",
                 A::New("trim").into(),
             ),
-            ("zip", "Comprimir", "ZIP o TAR.GZ", A::New("zip").into()),
+            (
+                "zip",
+                "Comprimir",
+                "ZIP, 7Z, TAR.GZ o TAR.XZ",
+                A::New("zip").into(),
+            ),
             (
                 "open",
                 "Abrir comprimido",
@@ -1689,6 +1701,7 @@ impl App {
                     "General",
                     "Privacidad",
                     "Sistema",
+                    "Multimedia",
                     "Acerca de"
                 ],
                 self.tab
@@ -1730,8 +1743,8 @@ impl App {
    b=b.push(row![text("Acento personalizado").size(15),h(),field("#RRGGBB",&s.accent,"accent").width(134),i.btn("open","Importar",A::PickTheme.into(),Soft),i.btn("save","Exportar",A::Save("json").into(),Soft)].align_y(Center).spacing(10))
    .push(toggle("motion","Animaciones",s.motion)).push(toggle("art","Ondas de luz en la cabecera",s.show_art))
  },
- 1=>{b=b.push(toggle("english","English · Interfaz en inglés (beta)",s.english)).push(toggle("start_paused","Abrir contenido en pausa",s.start_paused)).push(toggle("compact_preview","Vista rápida compacta al abrir",s.compact_preview)).push(toggle("silent_preview","Silenciar la vista rápida",s.silent_preview)).push(toggle("hide_timer","Ocultar temporizador del reproductor",s.hide_timer)).push(label(i.tr("Inicio"))).push(field("Saludo automático según la hora",&s.greeting,"greeting")).push(toggle("date","Fecha",s.show_date)).push(toggle("compact","Cabecera compacta",s.compact)).push(toggle("shortcuts","Accesos rápidos",s.shortcuts)).push(toggle("recent","Mostrar recientes",s.show_recent)).push(toggle("sessions","Mostrar sesiones AERO en Inicio",s.sessions)).push(toggle("stats","Mostrar Tu equipo",s.stats)).push(toggle("remember","Recordar la posición de los vídeos",s.remember)).push(line(i)).push(label(i.tr("Rendimiento"))).push(row(["Ahorro","Equilibrado","GPU"].iter().enumerate().map(|(n,name)|i.btn("",*name,A::Quality(n).into(),if s.quality==n{Solid}else{Soft}))).spacing(8)).push(i.small("Ahorro reduce la frecuencia del espectro. El cambio de motor gráfico se aplica al reiniciar.")).push(self.output()).push(i.btn("eye","Ver bienvenida",A::Help.into(),Soft))},
- 2=>{b=b.push(toggle("history","Guardar archivos recientes",s.history)).push(i.btn("trash","Borrar historial y posiciones",A::ClearHistory.into(),Soft)).push(i.btn("trash","Borrar historial de tareas",A::ClearLogs.into(),Soft)).push(i.small(format!("Datos locales en {}",self.root.display())))},
+ 1=>{b=b.push(toggle("english","English · Interfaz en inglés (beta)",s.english)).push(toggle("start_paused","Abrir contenido en pausa",s.start_paused)).push(toggle("compact_preview","Vista rápida compacta al abrir",s.compact_preview)).push(toggle("silent_preview","Silenciar la vista rápida",s.silent_preview)).push(toggle("hide_timer","Ocultar temporizador del reproductor",s.hide_timer)).push(label(i.tr("Inicio"))).push(field("Saludo automático según la hora",&s.greeting,"greeting")).push(toggle("date","Fecha",s.show_date)).push(toggle("compact","Cabecera compacta",s.compact)).push(toggle("shortcuts","Accesos rápidos",s.shortcuts)).push(toggle("recent","Mostrar recientes",s.show_recent)).push(toggle("sessions","Mostrar sesiones AERO en Inicio",s.sessions)).push(toggle("stats","Mostrar Tu equipo",s.stats)).push(toggle("remember","Recordar la posición de los vídeos",s.remember)).push(line(i)).push(label("Archivos comprimidos")).push(toggle("archive_close","Cerrar al terminar correctamente",s.archive_close)).push(i.small("Formato predeterminado del Explorador")).push(row(["ZIP","7Z","TAR.GZ","TAR.XZ"].iter().enumerate().map(|(n,f)|i.btn("",*f,Msg::ArchiveFormat(n),if s.archive_format==n{Tab}else{Plain}))).spacing(6)).push(line(i)).push(label(i.tr("Rendimiento"))).push(row(["Ahorro","Equilibrado","GPU"].iter().enumerate().map(|(n,name)|i.btn("",*name,A::Quality(n).into(),if s.quality==n{Solid}else{Soft}))).spacing(8)).push(i.small("Ahorro reduce la frecuencia del espectro. El cambio de motor gráfico se aplica al reiniciar.")).push(self.output()).push(i.btn("eye","Ver bienvenida",A::Help.into(),Soft))},
+ 2=>{b=b.push(toggle("history","Guardar archivos recientes",s.history)).push(toggle("task_history","Guardar historial de tareas",s.task_history)).push(i.btn("trash","Borrar historial y posiciones",A::ClearHistory.into(),Soft)).push(i.btn("trash","Borrar historial de tareas",A::ClearLogs.into(),Soft)).push(i.small(format!("Datos locales en {}",self.root.display())))},
  3=>{
     b=b.push(toggle("torrents","Permitir descargas BitTorrent",s.torrents));
     #[cfg(windows)]let installed=crate::shell::installed()||self.review;
@@ -1747,7 +1760,16 @@ impl App {
         .push(i.small(self.update_message.clone()))
     }else{b=b.push(i.small("Instala AERO con setup.exe en Windows para integrar el Explorador y recibir actualizaciones automáticas."))}
  },
- _=>{b=b.push(row![icon("logo",34.,i.text),label(concat!("AERO Player  ",env!("CARGO_PKG_VERSION")))].align_y(Center).spacing(14)).push(i.small("David Seva Gonzalvez (ElTal74)   ·   GPL-3.0-or-later")).push(i.small("https://eltal74.github.io/AeroPlayer/")).push(line(i)).push(label(i.tr("Atajos de teclado"))).push(text("Ctrl + O     Abrir archivo\nCtrl + K     Buscar\nEspacio     Reproducir o pausar\n←   →         Anterior o siguiente\nF11             Pantalla completa\nEsc             Volver").size(15).line_height(iced::widget::text::LineHeight::Relative(1.7)))}
+ 4=>{
+ b=b.push(label(i.tr("Álbumes")))
+ .push(row![i.small(i.tr("Tamaño de portada")),h(),i.small(format!("{} px",s.cover_size)),slider(112..=200,s.cover_size,Msg::CoverSize).width(240).step(2u16)].spacing(14).align_y(Center))
+ .push(line(i)).push(label(i.tr("Reproductor")))
+ .push(row![i.small(i.tr("Temporizador de pausa")),h(),i.small(format!("{} min",s.sleep_minutes)),slider(5..=180,s.sleep_minutes,Msg::SleepMinutes).width(240).step(5u16)].spacing(14).align_y(Center))
+ .push(row![i.small("Shift + ← / →"),h(),i.small(format!("{} s",s.jump_seconds)),slider(1..=60,s.jump_seconds,Msg::JumpSeconds).width(240)].spacing(14).align_y(Center))
+ .push(line(i)).push(label(i.tr("Descargas"))).push(i.small(i.tr("Formato inicial")))
+ .push(row(jobs::FORMATS[..10].iter().enumerate().filter(|(n,_)|*n!=3).map(|(n,name)|i.btn("",*name,Msg::DownloadFormat(n),if s.download_format==n{Tab}else{Plain}))).spacing(6).wrap().vertical_spacing(6))
+ },
+ _=>{b=b.push(row![icon("logo",34.,i.text),label(concat!("AERO Player  ",env!("CARGO_PKG_VERSION")))].align_y(Center).spacing(14)).push(i.small("David Seva Gonzalvez (ElTal74)   ·   GPL-3.0-or-later")).push(i.small("https://eltal74.github.io/AeroPlayer/")).push(line(i)).push(label(i.tr("Atajos de teclado"))).push(text("Ctrl + O     Abrir archivo\nCtrl + K     Buscar\nEspacio     Reproducir o pausar\n←   →         Anterior o siguiente\nShift + ← / →    Retroceder o avanzar\nF11             Pantalla completa\nEsc             Volver").size(15).line_height(iced::widget::text::LineHeight::Relative(1.7)))}
  }
         scroll(b)
     }

@@ -141,10 +141,10 @@ fn associations(key: &RegKey, exe: &Path, enable: bool) -> Result<()> {
         }
     }
     for (verb, label, arg) in [
-        ("Extract", "Extraer en carpeta con AERO", "--extract"),
+        ("Extract", "Extraer con AERO…", "--extract"),
         ("Preview", "Vista rápida con AERO", "--quick"),
         ("Convert", "Convertir con AERO", "--convert"),
-        ("Zip", "Comprimir en ZIP con AERO", "--zip"),
+        ("Zip", "Comprimir con AERO…", "--zip"),
     ] {
         let mut targets = vec!["*".to_string()];
         if verb == "Zip" {

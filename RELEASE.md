@@ -1,29 +1,16 @@
-# AERO Player 2 · Alpha 9
+# AERO Player 2 · Alpha 10
 
-Right-click an album to play it, change its title, artist or artwork, or hide it from Albums. You can restore the original details or bring a hidden album back from **Ocultos**. Edits stay in your local library and preserve your music files.
+Create or extract an archive from Windows Explorer in a compact window. Choose a name and destination, protect ZIP or 7Z files with a password and follow progress without opening the full player. Empty folders are preserved in ZIP, 7Z, TAR.GZ and TAR.XZ.
 
-New audio downloads use the source video's thumbnail when available. AERO embeds the artwork in MP3, M4A, FLAC, WAV, Ogg Vorbis and Opus downloads. If the file cannot carry the picture, AERO tries to save a companion JPEG.
+Right-click an album and choose **Ocultar álbum** to hide it. Open **Ocultos** and choose **Mostrar álbum** to bring it back. Your tracks, artwork and edits stay intact.
 
-## Previous improvements
+## Playback and library
 
-Windows file properties now use the same release number as the app and the installer registry entry.
-
-Choose individual videos or select a whole public YouTube playlist before downloading. Paste one playlist URL in Downloads, choose View playlist and select the videos you have permission to save.
-
-Seeking now retains the timeline scale. Quick preview has compact controls. Open a photo with Edit or send a video frame to Paint. Explorer now includes ZIP compression for folders and extraction commands for supported extensions in the classic context menu.
-
-Settings adds optional transparency for Onyx and System, muted previews, paused playback on open, timer visibility and a partial English interface.
-
-Liquid Glass now lets the desktop show through the entire window on supported Windows systems. Adjust the glass opacity in **Ajustes › Apariencia**. The sidebar, playback controls and welcome panel share the same blurred backdrop. Photos, album covers and video keep their original contrast.
-
-The Albums tab now shows your collection as a grid of covers. Open an album to browse its tracks or start playback from any song. AERO looks for embedded artwork and local cover files. Artwork loads in the background, one page at a time.
-
-## What's changed
-
-- **Interface** · Fixed disappearing icons when moving the pointer across the sidebar and controls. The regression test compares partial redraws with full frames at 100%, 125%, 150% and 200% scaling.
-- **Home** · Drive letters now sit next to their storage bars.
-- **Windows setup** · The installer is a separate executable. Setup checks the Installed apps entry, creates a Start menu shortcut and offers a desktop shortcut. Choose **Actualizar o reparar** to repair an existing installation without losing your settings.
-- **Library** · Album artist, disc and track tags determine grouping and playback order. Rescan an older library once to refresh these tags.
+- Set cover size, sleep timer, download format and the Shift + Arrow seek interval in **Ajustes › Multimedia**.
+- Choose the default Explorer archive format and automatic close behavior in **Ajustes › General**.
+- Disable task history in **Ajustes › Privacidad**.
+- Turning off resume now prevents old playback positions from being applied.
+- Cancelling a library scan leaves the download queue running. Standalone archive windows skip library scans and system monitoring.
 
 Spanish is the default language. Use **setup.exe** on Windows for Explorer integration and automatic updates. **AERO-Player.exe** runs directly. The portable ZIP keeps settings in its own folder.
 

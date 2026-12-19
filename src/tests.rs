@@ -105,6 +105,7 @@ async fn modern_archives() -> Result<()> {
         let d = tempdir()?;
         let root = d.path().join("Música");
         fs::create_dir(&root)?;
+        fs::create_dir(root.join("Vacía"))?;
         fs::write(root.join("luz.txt"), "hogar")?;
         fs::write(root.join("水.txt"), "verano")?;
         let paths = vec![root];
@@ -126,6 +127,13 @@ async fn modern_archives() -> Result<()> {
                     .is_err()
             )
         }
+        let full = jobs::archive_named(
+            Job::Extract(archive.clone(), pass.into()),
+            d.path(),
+            &Progress::default(),
+            Some("Copia"),
+        )?;
+        assert!(full.join("Música/Vacía").is_dir(), "{mode}");
         let result = run(Job::Selected(archive, pass.into(), "Música/水.txt".into())).await?;
         assert_eq!(fs::read_to_string(result.join("Música/水.txt"))?, "verano");
         assert!(!result.join("Música/luz.txt").exists());
@@ -257,6 +265,28 @@ async fn archive_roundtrip() -> Result<()> {
             .is_err()
         );
     }
+    Ok(())
+}
+#[test]
+fn archive_names_are_local_and_never_overwrite() -> Result<()> {
+    let d = tempdir()?;
+    let src = d.path().join("uno.txt");
+    fs::write(&src, "abcd")?;
+    let make = |s: &str| {
+        jobs::archive_named(
+            Job::Zip(vec![src.clone()], String::new()),
+            d.path(),
+            &Progress::default(),
+            Some(s),
+        )
+    };
+    for invalid in ["", "..", "../otro", "carpeta/nuevo", "NUL", "abc:xyz"] {
+        assert!(make(invalid).is_err())
+    }
+    let a = make("Copia")?;
+    let b = make("Copia")?;
+    assert_ne!(a, b);
+    assert!(a.exists() && b.exists());
     Ok(())
 }
 #[tokio::test]
@@ -479,4 +509,59 @@ fn installer_respects_existing_metadata() -> Result<()> {
     assert!(setup::install(&app, d.path(), 0, 0).is_err());
     assert_eq!(fs::read_dir(d.path())?.count(), 2);
     Ok(())
+}
+
+#[test]
+fn scan_and_queue_cancellation_are_independent() {
+    let (mut app, _) = App::new();
+    let state = Progress::default();
+    app.d.active = Some((Job::Tar(vec![]), PathBuf::new(), state.clone()));
+    app.d.scanning = true;
+    let _ = app.desk(desk::Action::CancelScan);
+    assert!(app.cancel.load(Ordering::Relaxed));
+    assert!(!state.cancel.load(Ordering::Relaxed));
+    app.cancel = Arc::default();
+    let _ = app.desk(desk::Action::Cancel);
+    assert!(state.cancel.load(Ordering::Relaxed));
+    assert!(!app.cancel.load(Ordering::Relaxed));
+    let _ = app.scan(true);
+    assert!(app.d.rescan);
+}
+#[test]
+fn all_pages_layout_in_each_skin() {
+    use iced_runtime::{
+        core::{mouse, renderer},
+        user_interface::{Cache, UserInterface},
+    };
+    let (mut app, _) = App::new();
+    let dir = tempdir().unwrap();
+    app.root = dir.path().to_owned();
+    app.prefs = model::Settings::default();
+    app.prefs.tutorial = false;
+    let mut ren = iced::Renderer::Secondary(iced_tiny_skia::Renderer::new(FONT, iced::Pixels(16.)));
+    for skin in 0..3 {
+        app.prefs.skin = skin;
+        for size in [Size::new(840., 590.), Size::new(1220., 798.)] {
+            app.size = size;
+            for (page, _, _) in NAV {
+                app.go(page);
+                for tab in 0..if matches!(page, Settings | Library) {
+                    6
+                } else {
+                    1
+                } {
+                    app.tab = tab;
+                    let mut ui = UserInterface::build(app.view(), size, Cache::new(), &mut ren);
+                    ui.draw(
+                        &mut ren,
+                        &app.theme(),
+                        &renderer::Style {
+                            text_color: app.ink().text,
+                        },
+                        mouse::Cursor::Unavailable,
+                    );
+                }
+            }
+        }
+    }
 }

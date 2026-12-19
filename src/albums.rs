@@ -67,6 +67,7 @@ impl App {
                     self.albums.dialog = Some(Dialog {
                         id,
                         draft: AlbumEdit {
+                            visibility_only: false,
                             title: a.title.clone(),
                             artist: a.artist.clone(),
                             cover: a.cover.clone(),
@@ -80,6 +81,7 @@ impl App {
                 return Task::none();
             }
             Hidden => {
+                self.query.clear();
                 self.albums.hidden = !self.albums.hidden;
                 return self.rebuild_albums();
             }
@@ -134,7 +136,12 @@ impl App {
                 let key = a.key.clone();
                 let mut draft = d.draft.clone();
                 if matches!(action, Hide) {
-                    draft.hidden = !draft.hidden
+                    draft.hidden = !draft.hidden;
+                    draft.visibility_only = self
+                        .prefs
+                        .album_edits
+                        .get(&key)
+                        .is_none_or(|v| v.visibility_only)
                 }
                 draft.title = draft.title.trim().to_owned();
                 draft.artist = draft.artist.trim().to_owned();
@@ -146,7 +153,7 @@ impl App {
                     draft.artist = "Artista desconocido".into()
                 }
                 let mut next = self.prefs.clone();
-                if matches!(action, Reset) {
+                if matches!(action, Reset) || (draft.visibility_only && !draft.hidden) {
                     next.album_edits.remove(&key);
                 } else {
                     next.album_edits.insert(key, draft);
@@ -175,7 +182,10 @@ impl App {
         if t.kind != Kind::Audio || self.prefs.album_edits.is_empty() {
             return None;
         }
-        self.prefs.album_edits.get(&t.album_key())
+        self.prefs
+            .album_edits
+            .get(&t.album_key())
+            .filter(|e| !e.visibility_only)
     }
     pub fn playback_art(&self) -> Option<Handle> {
         self.playback_edit()
@@ -192,9 +202,11 @@ impl App {
         self.albums.hidden = hidden;
         self.albums.albums.retain_mut(|a| {
             if let Some(edit) = self.prefs.album_edits.get(&a.key) {
-                a.title.clone_from(&edit.title);
-                a.artist.clone_from(&edit.artist);
-                a.cover.clone_from(&edit.cover);
+                if !edit.visibility_only {
+                    a.title.clone_from(&edit.title);
+                    a.artist.clone_from(&edit.artist);
+                    a.cover.clone_from(&edit.cover);
+                }
                 return edit.hidden == hidden;
             }
             !hidden
@@ -512,6 +524,15 @@ mod tests {
             let _ = app.album_action(a);
         }
         assert_eq!(app.albums.albums[0].title, "Mar");
+        for a in [Action::Menu(0), Action::Hide, Action::Hidden] {
+            let _ = app.album_action(a);
+        }
+        assert!(app.album_edit(&app.library[0]).is_none());
+        assert!(app.albums.hidden);
+        for a in [Action::Menu(0), Action::Hide] {
+            let _ = app.album_action(a);
+        }
+        assert!(app.prefs.album_edits.is_empty());
         assert_eq!(app.library.len(), 1);
     }
     fn track(path: &str, album: &str, artist: &str, num: u32) -> Item {

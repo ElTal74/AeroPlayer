@@ -51,11 +51,12 @@ pub enum Action {
     Enqueue(&'static str),
     Finished(Result<PathBuf, String>),
     PauseJob,
+    CancelScan,
     Cancel,
     Retry,
     Root,
     Quick,
-    ShellJob(PathBuf, bool),
+
     ToConvert(PathBuf),
     PickTheme,
     SelectList,
@@ -104,7 +105,7 @@ impl Monitor {
         latest
     }
 }
-fn monitor() -> Monitor {
+pub fn monitor() -> Monitor {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let (request, work) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
@@ -119,17 +120,22 @@ fn monitor() -> Monitor {
             .first()
             .map(|v| v.brand().trim().to_owned())
             .unwrap_or_default();
-        let disks: Vec<_> = sysinfo::Disks::new_with_refreshed_list()
-            .iter()
-            .map(|d| {
-                (
-                    d.mount_point().display().to_string(),
-                    d.available_space(),
-                    d.total_space(),
-                )
-            })
-            .collect();
+        let mut refreshed = None;
+        let mut disks = vec![];
         loop {
+            if refreshed.is_none_or(|t: Instant| t.elapsed() >= Duration::from_secs(30)) {
+                refreshed = Some(Instant::now());
+                disks = sysinfo::Disks::new_with_refreshed_list()
+                    .iter()
+                    .map(|d| {
+                        (
+                            d.mount_point().display().to_string(),
+                            d.available_space(),
+                            d.total_space(),
+                        )
+                    })
+                    .collect();
+            }
             sys.refresh_memory();
             sys.refresh_cpu_usage();
             if tx
@@ -155,8 +161,9 @@ fn monitor() -> Monitor {
 }
 pub struct Desk {
     pub stats: Stats,
-    pub monitor: Monitor,
+    pub monitor: Option<Monitor>,
     pub next_sample: Instant,
+    pub rescan: bool,
     pub scanning: bool,
     pub busy: bool,
     pub request: u64,
@@ -177,7 +184,6 @@ pub struct Desk {
     pub fetching: bool,
     pub list_page: usize,
     pub links: String,
-    pub password: String,
     pub member: String,
     pub start: String,
     pub end: String,
@@ -221,8 +227,9 @@ impl Desk {
         let canvas = Arc::new(image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])));
         Self {
             stats: Stats::default(),
-            monitor: monitor(),
+            monitor: None,
             next_sample: Instant::now(),
+            rescan: false,
             scanning: false,
             busy: false,
             request: 0,
@@ -243,7 +250,6 @@ impl Desk {
             fetching: false,
             list_page: 0,
             links: String::new(),
-            password: String::new(),
             member: String::new(),
             start: String::new(),
             end: String::new(),
@@ -285,6 +291,10 @@ pub fn blocking<T: Send + 'static>(
 impl App {
     pub fn scan(&mut self, refresh: bool) -> Work {
         if self.d.scanning {
+            if refresh {
+                self.d.rescan = true;
+                self.cancel.store(true, Ordering::Relaxed);
+            }
             return Task::none();
         }
         self.d.scanning = true;
@@ -321,7 +331,6 @@ impl App {
         let mut batch = vec![];
         let fmt = jobs::FORMATS[self.d.fmt].to_string();
         let paths = &self.d.inputs;
-        let pwd = self.d.password.clone();
         match mode {
             "torrent" => {
                 ensure!(self.prefs.torrents, "BitTorrent está desactivado");
@@ -362,30 +371,6 @@ impl App {
                     }
                 }
             }
-            "zip" | "tar" | "7z" | "xz" => {
-                ensure!(!paths.is_empty(), "Añade archivos primero");
-                batch.push(if mode == "7z" {
-                    Job::Seven(paths.clone(), pwd)
-                } else if mode == "xz" {
-                    Job::TarXz(paths.clone())
-                } else if mode == "zip" {
-                    Job::Zip(paths.clone(), pwd)
-                } else {
-                    Job::Tar(paths.clone())
-                })
-            }
-            "extract" => {
-                let p = &self.d.doc.as_ref().context("Abre un comprimido")?.item.path;
-                batch.push(if self.d.member.is_empty() {
-                    Job::Extract(p.clone(), pwd)
-                } else {
-                    Job::Selected(
-                        p.clone(),
-                        pwd,
-                        self.d.member.trim_end_matches('/').to_owned(),
-                    )
-                })
-            }
             _ => {
                 let trim = if self.d.start.is_empty() && self.d.end.is_empty() {
                     None
@@ -417,7 +402,6 @@ impl App {
         for j in batch {
             self.d.jobs.push_back((j, out.clone()))
         }
-        self.d.password.clear();
         Ok(())
     }
     pub fn draft(&mut self) {
@@ -463,8 +447,13 @@ impl App {
             }
             A::ListPage(p) => self.d.list_page = p,
             A::ListCheck(idx, on) => {
-                for (n, v) in Arc::make_mut(&mut self.d.videos).iter_mut().enumerate() {
-                    if idx.is_none_or(|i| i == n) {
+                let rows = Arc::make_mut(&mut self.d.videos);
+                if let Some(n) = idx {
+                    if let Some(v) = rows.get_mut(n) {
+                        v.2 = on
+                    }
+                } else {
+                    for v in rows {
                         v.2 = on
                     }
                 }
@@ -502,6 +491,9 @@ impl App {
             A::Scan => return self.scan(true),
             A::Scanned(res) => {
                 self.d.scanning = false;
+                if std::mem::take(&mut self.d.rescan) {
+                    return self.scan(true);
+                }
                 match res {
                     Ok(v) => {
                         self.library = v;
@@ -617,7 +609,6 @@ impl App {
                             self.d.display = doc.pixels.as_ref().map(handle);
                             self.d.doc = Some(doc);
                             self.d.member.clear();
-                            self.d.password.clear()
                         }
                         Err(s) => self.note(s),
                     }
@@ -863,7 +854,6 @@ impl App {
             A::Dest(Some(p)) => self.prefs.destination = Some(p),
             A::Dest(None) => {}
             A::Field(k, s) => match k {
-                "pass" => self.d.password = s,
                 "member" => self.d.member = s,
                 "links" => {
                     self.d.links = s;
@@ -880,6 +870,7 @@ impl App {
                 "greeting" => self.prefs.greeting = s.chars().take(32).collect(),
                 _ => {}
             },
+            A::Enqueue(k @ ("zip" | "tar" | "7z" | "xz" | "extract")) => self.archive_dialog(k),
             A::Enqueue(k) => match self.enqueue(k) {
                 Ok(()) => {
                     self.go(Tasks);
@@ -892,6 +883,7 @@ impl App {
                     let log = match r {
                         Ok(out) => {
                             self.d.results.insert(0, out.clone());
+                            self.d.results.truncate(4);
                             format!("{}   ·   {}", j.label(), out.display())
                         }
                         Err(e) => {
@@ -901,8 +893,10 @@ impl App {
                         }
                     };
                     self.note(log.clone());
-                    self.prefs.logs.insert(0, log);
-                    self.prefs.logs.truncate(200);
+                    if self.prefs.task_history {
+                        self.prefs.logs.insert(0, log);
+                        self.prefs.logs.truncate(200);
+                    }
                 }
                 return self.run_next();
             }
@@ -911,12 +905,15 @@ impl App {
                     p.paused.fetch_xor(true, Ordering::Relaxed);
                 }
             }
+            A::CancelScan => {
+                self.d.rescan = false;
+                self.cancel.store(true, Ordering::Relaxed)
+            }
             A::Cancel => {
                 self.d.jobs.clear();
                 if let Some((_, _, s)) = &self.d.active {
                     s.cancel.store(true, Ordering::Relaxed)
                 }
-                self.cancel.store(true, Ordering::Relaxed)
             }
             A::Retry => {
                 if !self.prefs.torrents && matches!(self.d.retry, Some((Job::Torrent(..), _))) {
@@ -1013,8 +1010,15 @@ impl App {
                 }
                 self.d.reverse = n == self.d.sort && !self.d.reverse;
                 self.d.sort = n;
+                let edits = &self.prefs.album_edits;
                 self.library.sort_by_cached_key(|i| match n {
                     1 => fold(&i.artist),
+                    2 if !edits.is_empty() => fold(
+                        edits
+                            .get(&i.album_key())
+                            .filter(|v| !v.visibility_only)
+                            .map_or(&i.album, |a| &a.title),
+                    ),
                     2 => fold(&i.album),
                     3 => format!("{:012}", i.duration as u64),
                     4 => ext(&i.path),
@@ -1057,7 +1061,10 @@ impl App {
                 self.d.sleep = if self.d.sleep.is_some() {
                     None
                 } else {
-                    Some(Instant::now() + Duration::from_secs(1800))
+                    Some(
+                        Instant::now()
+                            + Duration::from_secs(u64::from(self.prefs.sleep_minutes) * 60),
+                    )
                 }
             }
             A::Help => {
@@ -1066,20 +1073,7 @@ impl App {
             }
             A::Quality(n) => self.prefs.quality = n.min(2),
             A::Root => self.dir = None,
-            A::ShellJob(p, compress) => {
-                if let Some(dir) = p.parent().map(PathBuf::from) {
-                    self.d.jobs.push_back((
-                        if compress {
-                            Job::Zip(vec![p], String::new())
-                        } else {
-                            Job::Extract(p, String::new())
-                        },
-                        dir,
-                    ));
-                    self.go(Tasks);
-                    return self.run_next();
-                }
-            }
+
             A::Quick => {
                 return Task::perform(
                     async {

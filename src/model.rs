@@ -218,6 +218,8 @@ impl Item {
 }
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct AlbumEdit {
+    #[serde(default)]
+    pub visibility_only: bool,
     pub title: String,
     pub artist: String,
     pub cover: Option<PathBuf>,
@@ -254,6 +256,7 @@ pub struct Settings {
     pub motion: bool,
     pub volume: f32,
     pub history: bool,
+    pub task_history: bool,
     pub remember: bool,
     pub recent: Vec<PathBuf>,
     pub favorites: Vec<PathBuf>,
@@ -270,6 +273,12 @@ pub struct Settings {
     pub translucent: bool,
     pub english: bool,
     pub start_paused: bool,
+    pub cover_size: u16,
+    pub sleep_minutes: u16,
+    pub jump_seconds: u16,
+    pub download_format: usize,
+    pub archive_close: bool,
+    pub archive_format: usize,
     pub compact_preview: bool,
     pub silent_preview: bool,
     pub hide_timer: bool,
@@ -295,6 +304,7 @@ impl Default for Settings {
             motion: true,
             volume: 0.55,
             history: true,
+            task_history: true,
             remember: true,
             recent: vec![],
             favorites: vec![],
@@ -311,6 +321,12 @@ impl Default for Settings {
             translucent: false,
             english: false,
             start_paused: false,
+            cover_size: 150,
+            sleep_minutes: 30,
+            jump_seconds: 10,
+            download_format: 0,
+            archive_close: false,
+            archive_format: 0,
             compact_preview: false,
             silent_preview: false,
             hide_timer: false,
@@ -347,6 +363,13 @@ impl Settings {
         s.skin = s.skin.min(2);
         s.visual = s.visual.min(2);
         s.quality = s.quality.min(2);
+        s.archive_format = s.archive_format.min(3);
+        s.cover_size = s.cover_size.clamp(112, 200);
+        s.sleep_minutes = s.sleep_minutes.clamp(5, 180);
+        s.jump_seconds = s.jump_seconds.clamp(1, 60);
+        if !matches!(s.download_format,0..=2|4..=9) {
+            s.download_format = 0
+        }
         s.opacity = s.opacity.clamp(0.1, 1.0);
         s.volume = s.volume.clamp(0., 1.);
         s.speed = s.speed.clamp(0.5, 2.);

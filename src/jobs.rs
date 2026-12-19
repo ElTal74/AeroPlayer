@@ -47,6 +47,8 @@ pub struct Progress {
     pub cancel: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
     pub percent: Arc<AtomicU64>,
+    pub processed: Arc<AtomicU64>,
+    pub total: Arc<AtomicU64>,
 }
 impl Progress {
     pub(crate) fn check(&self) -> Result<()> {
@@ -140,7 +142,8 @@ fn copy<R: Read, W: Write>(mut r: R, mut w: W, max: u64, progress: &Progress) ->
         }
         len += n as u64;
         ensure!(len <= max, "Límite de extracción superado");
-        w.write_all(&buf[..n])?
+        w.write_all(&buf[..n])?;
+        progress.processed.fetch_add(n as u64, Ordering::Relaxed);
     }
     Ok(len)
 }
@@ -148,7 +151,32 @@ struct CancelReader<'a>(File, &'a Progress);
 impl Read for CancelReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.1.check().map_err(io::Error::other)?;
-        self.0.read(buf)
+        let n = self.0.read(buf)?;
+        self.1.processed.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+}
+pub fn archive_named(
+    job: Job,
+    dest: &Path,
+    progress: &Progress,
+    name: Option<&str>,
+) -> Result<PathBuf> {
+    progress.check()?;
+    if let Some(n) = name {
+        ensure!(
+            n.len() <= 225 && !n.contains('/') && safe_member(n).is_ok(),
+            "Elige un nombre válido sin rutas ni caracteres reservados"
+        );
+    }
+    match job {
+        Job::Zip(p, pwd) => pack(&p, "zip", &pwd, dest, progress, name),
+        Job::Seven(p, pwd) => pack(&p, "7z", &pwd, dest, progress, name),
+        Job::Tar(p) => pack(&p, "tar.gz", "", dest, progress, name),
+        Job::TarXz(p) => pack(&p, "tar.xz", "", dest, progress, name),
+        Job::Extract(p, pwd) => extract(&p, &pwd, "", dest, progress, name),
+        Job::Selected(p, pwd, only) => extract(&p, &pwd, &only, dest, progress, name),
+        _ => bail!("Tarea desconocida"),
     }
 }
 fn pack(
@@ -157,15 +185,17 @@ fn pack(
     pass: &str,
     out: &Path,
     progress: &Progress,
+    custom: Option<&str>,
 ) -> Result<PathBuf> {
     ensure!(!paths.is_empty(), "Elige los archivos");
     let mut files = vec![];
+    let mut total = 0u64;
     for p in paths {
         let parent = p.parent().context("Ruta no válida")?;
         for entry in walkdir::WalkDir::new(p).follow_links(false) {
             progress.check()?;
             let e = entry?;
-            if e.file_type().is_file() {
+            if e.file_type().is_file() || e.file_type().is_dir() {
                 let name = e
                     .path()
                     .strip_prefix(parent)?
@@ -173,7 +203,11 @@ fn pack(
                     .replace('\\', "/");
                 safe_member(&name)?;
                 ensure!(files.len() < MAX_ENTRIES, "Demasiados archivos");
-                files.push((e.into_path(), name));
+                let is_dir = e.file_type().is_dir();
+                if !is_dir {
+                    total = total.saturating_add(e.metadata()?.len())
+                }
+                files.push((e.into_path(), name, is_dir));
             }
         }
     }
@@ -182,18 +216,26 @@ fn pack(
         "Cantidad de archivos no admitida"
     );
     let mut names = std::collections::HashSet::new();
-    for (_, n) in &files {
+    progress.total.store(total, Ordering::Relaxed);
+    for (_, n, _) in &files {
         ensure!(
             names.insert(n.to_lowercase()),
             "Hay archivos con el mismo nombre"
         )
     }
-    let name = format!("{}.{}", title(&paths[0]), format);
+    let stem = custom
+        .map(str::to_owned)
+        .unwrap_or_else(|| title(&paths[0]));
+    let name = format!("{stem}.{format}");
     save_new(out, &name, |f| {
         if format == "zip" {
             let mut zip = zip::ZipWriter::new(f);
-            for (idx, (p, name)) in files.iter().enumerate() {
+            for (idx, (p, name, is_dir)) in files.iter().enumerate() {
                 progress.check()?;
+                if *is_dir {
+                    zip.add_directory(name, zip::write::SimpleFileOptions::default())?;
+                    continue;
+                }
                 let mut opt = zip::write::SimpleFileOptions::default().large_file(true);
                 if !pass.is_empty() {
                     opt = opt.with_aes_encryption(zip::AesMode::Aes256, pass)
@@ -211,12 +253,18 @@ fn pack(
                 };
                 let mut writer = ArchiveWriter::new(f)?;
                 writer.set_encrypt_header(false);
-                for (idx, (p, name)) in files.iter().enumerate() {
+                for (idx, (p, name, is_dir)) in files.iter().enumerate() {
                     if !pass.is_empty() {
                         writer.set_content_methods(vec![
                             AesEncoderOptions::new(pass.into()).into(),
                             Lzma2Options::default().into(),
                         ]);
+                    }
+                    progress.check()?;
+                    if *is_dir {
+                        writer
+                            .push_archive_entry::<File>(ArchiveEntry::new_directory(name), None)?;
+                        continue;
                     }
                     writer.push_archive_entry(
                         ArchiveEntry::new_file(name),
@@ -228,7 +276,12 @@ fn pack(
             } else {
                 let append = |w: &mut dyn Write| -> Result<()> {
                     let mut tar = tar::Builder::new(w);
-                    for (idx, (p, name)) in files.iter().enumerate() {
+                    for (idx, (p, name, is_dir)) in files.iter().enumerate() {
+                        progress.check()?;
+                        if *is_dir {
+                            tar.append_dir(name, p)?;
+                            continue;
+                        }
                         let file = File::open(p)?;
                         let mut h = tar::Header::new_gnu();
                         h.set_metadata(&file.metadata()?);
@@ -290,7 +343,23 @@ pub fn contents(p: &Path) -> Result<String> {
     }
     Ok(lines.join("\n"))
 }
-fn extract(p: &Path, pass: &str, only: &str, out: &Path, progress: &Progress) -> Result<PathBuf> {
+fn extract(
+    p: &Path,
+    pass: &str,
+    only: &str,
+    out: &Path,
+    progress: &Progress,
+    custom: Option<&str>,
+) -> Result<PathBuf> {
+    let output = out.join(
+        custom
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{} - extraído", title(p))),
+    );
+    ensure!(
+        !output.try_exists()?,
+        "Ya existe la carpeta de extracción. Elige otro nombre."
+    );
     let temp = tempfile::tempdir_in(out)?;
     let mut left = MAX;
     let mut matched = false;
@@ -316,6 +385,13 @@ fn extract(p: &Path, pass: &str, only: &str, out: &Path, progress: &Progress) ->
             let size = if stream { left } else { size };
             ensure!(size <= left, "La extracción supera los 8 GB");
             fs::create_dir_all(dest.parent().context("Directorio no válido")?)?;
+            if !stream
+                && progress.total.load(Ordering::Relaxed) == 0
+                && !only.is_empty()
+                && name == only
+            {
+                progress.total.store(size, Ordering::Relaxed);
+            }
             let n = copy(input, File::create_new(dest)?, size, progress)?;
             ensure!(stream || n == size, "Archivo incompleto");
             left -= n;
@@ -325,6 +401,15 @@ fn extract(p: &Path, pass: &str, only: &str, out: &Path, progress: &Progress) ->
     if ext(p) == "zip" {
         let mut z = zip::ZipArchive::new(File::open(p)?)?;
         ensure!(z.len() <= MAX_ENTRIES, "Demasiadas entradas");
+        if only.is_empty() {
+            let mut total = 0u64;
+            for i in 0..z.len() {
+                progress.check()?;
+                total = total.saturating_add(z.by_index_raw(i)?.size());
+            }
+            ensure!(total <= MAX, "La extracción supera los 8 GB");
+            progress.total.store(total, Ordering::Relaxed);
+        }
         for i in 0..z.len() {
             progress.set(i as u64, z.len() as u64);
             let mut file = z
@@ -362,7 +447,7 @@ fn extract(p: &Path, pass: &str, only: &str, out: &Path, progress: &Progress) ->
         matched || only.is_empty(),
         "No se encontró esa ruta en el archivo"
     );
-    let output = out.join(format!("{} - extraído", title(p)));
+
     ensure!(!output.try_exists()?, "Ya existe la carpeta de extracción");
     fs::rename(temp.path(), &output)?;
     Ok(output)
@@ -828,14 +913,8 @@ pub async fn run(job: Job, dest: PathBuf, progress: Progress) -> Result<PathBuf>
             (p, name)
         }
         other => {
-            return tokio::task::spawn_blocking(move || match other {
-                Job::Zip(p, pwd) => pack(&p, "zip", &pwd, &dest, &progress),
-                Job::Tar(p) => pack(&p, "tar.gz", "", &dest, &progress),
-                Job::Seven(p, pwd) => pack(&p, "7z", &pwd, &dest, &progress),
-                Job::TarXz(p) => pack(&p, "tar.xz", "", &dest, &progress),
-                Job::Selected(p, pwd, only) => extract(&p, &pwd, &only, &dest, &progress),
-                Job::Extract(p, pwd) => extract(&p, &pwd, "", &dest, &progress),
-                _ => bail!("Tarea desconocida"),
+            return tokio::task::spawn_blocking(move || {
+                archive_named(other, &dest, &progress, None)
             })
             .await?;
         }

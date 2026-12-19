@@ -92,6 +92,11 @@ impl App {
     }
     pub fn view(&self) -> El<'_> {
         let i = self.ink();
+        if let Some(p) = &self.parcel
+            && p.standalone
+        {
+            return self.parcel_view(p);
+        }
         let page = if self.setup {
             self.setup_view()
         } else {
@@ -160,6 +165,14 @@ impl App {
                 ..Default::default()
             });
         let mut layers = stack![body];
+        if let Some(p) = &self.parcel {
+            return layers
+                .push(w::opaque(
+                    center(container(self.parcel_view(p)).width(508).height(468))
+                        .style(|_| container::background(alpha(Color::BLACK, 0.5))),
+                ))
+                .into();
+        }
         if let Some(dialog) = self.album_dialog() {
             return layers.push(w::opaque(dialog)).into();
         }
