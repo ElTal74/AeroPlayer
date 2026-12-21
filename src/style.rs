@@ -123,6 +123,11 @@ impl Ink {
             "Conversor" => "Converter",
             "Descargas" => "Downloads",
             "Listas" => "Playlists",
+            "Recuperación" => "Recovery",
+            "Limpieza" => "Cleanup",
+            "Cancelando la tarea. Cierra de nuevo al terminar." => {
+                "Cancelling. Close again once the task has finished."
+            }
             "Ajustes" => "Settings",
             "Cola" => "Queue",
             "Tareas" => "Tasks",
@@ -461,6 +466,8 @@ pub fn icon<'a>(name: &str, size: f32, color: Color) -> svg::Svg<'a> {
         "logo" => {
             "M1 21 10.3 3.6Q12 0.6 13.7 3.6L23 21H17.7L12 9.5 6.3 21ZM9.1 21 12 15.2 14.9 21Z"
         }
+        "recover" => "M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6M12 7v5l3 2",
+        "clean" => "m14 10 6-7a1.4 1.4 0 0 1 2 2l-7 6M3 17l7-9 7 6-5 7H4l2-4-3 2Z",
         "home" => {
             "M3 9.4 10.7 3a2 2 0 0 1 2.6 0L21 9.4V19a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z"
         }

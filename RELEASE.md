@@ -1,4 +1,14 @@
-# AERO Player 2 · Alpha 10
+# AERO Player 2 · Alpha 11
+
+**Recovery and Cleanup are now part of AERO Player.**
+
+On Windows, browse the Recycle Bin by date, size or original path. Restore selected files, choose another folder or confirm permanent deletion. For files that have already left the bin, AERO includes a read-only NTFS scanner. Run as administrator for this scan and save recovered files to a different drive. No external recovery software is needed. A surviving file record does not guarantee intact contents. Overwritten data and unsupported file layouts may be unrecoverable.
+
+**Cleanup** lets you review older temporary files, crash dumps and selected Windows caches by age and size. Nothing is selected by default. Choose individual files or entire categories before confirming removal. The memory tool releases AERO caches and shows how the player's working set changes on Windows. The effect can be temporary.
+
+Both tools run on demand. AERO keeps results in memory until you close the results or quit. Windows builds in this alpha are unsigned.
+
+## Archives and albums
 
 Create or extract an archive from Windows Explorer in a compact window. Choose a name and destination, protect ZIP or 7Z files with a password and follow progress without opening the full player. Empty folders are preserved in ZIP, 7Z, TAR.GZ and TAR.XZ.
 

@@ -1,14 +1,22 @@
-# AERO Player 2.0.0 Alpha 10 · Windows, Linux y macOS
+# AERO Player 2.0.0 Alpha 11 · Windows, Linux y macOS
 
 David Seva Gonzalvez (ElTal74) · GPL-3.0-or-later
 
 Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edición de desarrollo está en español de España. No envía telemetría ni muestra publicidad.
 
-[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.10) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
+[Web oficial](https://eltal74.github.io/AeroPlayer/) · [English announcement](RELEASE.md) · [Descargas de la alfa](https://github.com/ElTal74/AeroPlayer/releases/tag/v2.0.0-alpha.11) · [Versión estable 1.5.0](https://github.com/ElTal74/AeroPlayer/releases/tag/v1.5.0)
 
 ![AERO Player en Ónix](website/0-home.png)
 
-## Novedades
+## Recuperación y limpieza
+
+- En **Recuperación › Papelera** pulsa **Ver papelera**. Ordena por fecha de eliminación o por tamaño, busca por nombre o ruta y selecciona los elementos. Puedes restaurarlos en su carpeta original, elegir otra o eliminarlos definitivamente. Si la carpeta original ya no existe, elige otra. La eliminación definitiva no garantiza el borrado físico de los datos.
+- Si la Papelera ya se vació, reduce las escrituras en el disco y abre AERO como administrador en Windows. En **Recuperación › Análisis NTFS**, escribe la letra de una unidad NTFS local. AERO lee sus registros eliminados con su propio motor, sin instalar otras herramientas. Ordena por fecha de modificación y guarda los resultados en otra unidad. Un nombre recuperado no garantiza que se conserve el contenido. Comprueba los archivos antes de usarlos.
+- Esta primera versión admite datos residentes y archivos normales con extensiones de datos completas en un único registro. Omite registros dañados o reutilizados, archivos comprimidos, dispersos o cifrados con EFS y bloques marcados en uso. El análisis puede ser parcial si el índice está muy fragmentado o si alcanza 20 000 resultados. La Papelera admite hasta 50 000 elementos por consulta.
+- **Limpieza** permite examinar temporales, volcados de errores y cachés de DirectX, Chrome y Edge del perfil predeterminado en Windows. En otros sistemas se buscan miniaturas de la caché del usuario. Elige 7, 30 o 90 días. Revisa las rutas y selecciona categorías, páginas o archivos antes de confirmar. Un análisis se limita a 100 000 entradas o 25 000 candidatos. Las cachés pueden volver a generarse.
+- **Liberar RAM de AERO** descarta cachés del reproductor. En Windows solicita además una reducción de su memoria residente y muestra la medida antes y después. El ahorro puede ser temporal. Las demás aplicaciones siguen abiertas.
+
+## Otras funciones
 
 - En **Biblioteca › Álbumes**, haz clic derecho y elige **Ocultar álbum**. Para recuperarlo entra en **Ocultos**, haz clic derecho y pulsa **Mostrar álbum**. La visibilidad es independiente de los datos editados y los archivos originales se conservan.
 - En el menú clásico del Explorador de Windows, **Comprimir con AERO…** y **Extraer con AERO…** abren una ventana compacta. Elige el nombre, la carpeta y las opciones antes de empezar. En Windows 11 puede ser necesario pulsar **Mostrar más opciones**. El conversor y el visor ofrecen las mismas opciones.
@@ -19,12 +27,12 @@ Aplicación de escritorio en Rust 2024, con iced, tiny-skia y wgpu. Esta edició
 
 | Archivo | Uso |
 | --- | --- |
-| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/setup.exe) | Instalar para tu cuenta de Windows |
-| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
-| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Windows-x64.zip) | Usar la versión portable |
-| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
-| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/AERO-macOS-arm64.zip) | macOS con Apple silicon |
-| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.10/SHA256SUMS-all.txt) | Verificar las descargas |
+| [setup.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/setup.exe) | Instalar para tu cuenta de Windows |
+| [AERO-Player.exe](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/AERO-Player.exe) | Abrir directamente y guardar ajustes en tu perfil |
+| [AERO-Windows-x64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/AERO-Windows-x64.zip) | Usar la versión portable |
+| [AERO-Linux-x64.tar.gz](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/AERO-Linux-x64.tar.gz) | Linux x64, compilado en Ubuntu 24.04 |
+| [AERO-macOS-arm64.zip](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/AERO-macOS-arm64.zip) | macOS con Apple silicon |
+| [SHA256SUMS-all.txt](https://github.com/ElTal74/AeroPlayer/releases/download/v2.0.0-alpha.11/SHA256SUMS-all.txt) | Verificar las descargas |
 
 La reescritura se instala en una carpeta independiente y guarda los datos por separado. La versión anterior se conserva en [legacy/1.x](https://github.com/ElTal74/AeroPlayer/tree/legacy/1.x).
 

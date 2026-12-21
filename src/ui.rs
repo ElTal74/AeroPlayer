@@ -304,33 +304,21 @@ impl App {
         ]
         .align_x(Center)
         .height(Fill);
-        for (n, &(p, name, ic)) in NAV.iter().take(10).enumerate() {
-            if n == 3 || n == 6 {
+        let available = self.size.height - if self.current.is_some() { 100. } else { 0. };
+        let compact = available < 660.;
+        let stride = ((available - if compact { 125. } else { 154. }) / 12.).clamp(25., 47.);
+        for (n, &(p, name, ic)) in NAV.iter().take(Settings as usize + 1).enumerate() {
+            if n == 3 || n == 6 || n == 9 {
                 r = r.push(
                     container(line(i))
                         .width(if expanded { 155 } else { 26 })
-                        .padding([9, 0]),
+                        .padding([if compact { 4 } else { 9 }, 0]),
                 )
             }
-            if n == 9 {
+            if p == Settings {
                 r = r.push(v())
             }
-            let name = if self.prefs.english {
-                [
-                    "Home",
-                    "Library",
-                    "Files",
-                    "Paint",
-                    "Player",
-                    "Viewer",
-                    "Convert",
-                    "Downloads",
-                    "Playlists",
-                    "Settings",
-                ][n]
-            } else {
-                name
-            };
+            let name = i.tr(name);
             let active = self.page == p;
             let color = if active { i.accent } else { i.sub };
             let row = row![icon(ic, 21., color)]
@@ -344,7 +332,7 @@ impl App {
             })
             .padding(0)
             .width(width - 32.)
-            .height(if self.size.height < 700. { 35 } else { 43 })
+            .height(stride - 4.)
             .style(i.button(if active { Tab } else { Plain }))
             .on_press(Msg::Go(p));
             let marker = container(v()).width(3).height(23).style(move |_| {

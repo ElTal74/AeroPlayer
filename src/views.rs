@@ -71,6 +71,7 @@ impl App {
             Paint => self.paint_view(),
             Convert | Download => self.convert(),
             Tasks => self.tasks(),
+            Recover | Clean => self.care_view(),
             Settings => self.settings_view(),
             Create => self.create(),
             Home => h().into(),
@@ -554,7 +555,7 @@ impl App {
         ];
         let mut rows = column![].spacing(3);
         if global {
-            for &(p, name, ic) in &NAV[..13] {
+            for &(p, name, ic) in &NAV[..NAV.len() - 1] {
                 if fold(name).contains(&q) {
                     rows = rows.push(i.btn(ic, name, Msg::Go(p), Plain))
                 }

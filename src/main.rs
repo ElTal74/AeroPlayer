@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod albums;
+mod care;
 mod chrome;
 mod desk;
 mod glass;
@@ -45,6 +46,8 @@ enum Page {
     Convert,
     Download,
     Lists,
+    Recover,
+    Clean,
     Settings,
     Queue,
     Tasks,
@@ -52,7 +55,7 @@ enum Page {
     Search,
 }
 use Page::*;
-const NAV: [(Page, &str, &str); 14] = [
+const NAV: [(Page, &str, &str); 16] = [
     (Home, "Inicio", "home"),
     (Library, "Biblioteca", "library"),
     (Files, "Archivos", "folder"),
@@ -62,6 +65,8 @@ const NAV: [(Page, &str, &str); 14] = [
     (Convert, "Conversor", "convert"),
     (Download, "Descargas", "download"),
     (Lists, "Listas", "list"),
+    (Recover, "Recuperación", "recover"),
+    (Clean, "Limpieza", "clean"),
     (Settings, "Ajustes", "settings"),
     (Queue, "Cola", "queue"),
     (Tasks, "Tareas", "tasks"),
@@ -103,6 +108,7 @@ enum Msg {
     Location,
     Located(PathBuf),
     Installed(Result<PathBuf, String>),
+    Care(care::Action),
     Desk(desk::Action),
     System(iced::theme::Mode),
     Maximized(bool),
@@ -160,6 +166,7 @@ struct App {
     install_error: Option<String>,
     replace_existing: bool,
     installed: Option<PathBuf>,
+    care: care::State,
     d: desk::Desk,
     root: PathBuf,
     prefs: model::Settings,
@@ -410,6 +417,7 @@ impl App {
             desktop_link: true,
             install_error: None,
             installed: None,
+            care: Default::default(),
             d: desk::Desk::new(),
             root,
             prefs,
@@ -601,7 +609,11 @@ impl App {
             }
         } else if self.engine.is_some() && !self.paused {
             if self.minimized { 300 } else { 125 }
-        } else if self.d.active.is_some() || self.engine.is_some() || self.toast.is_some() {
+        } else if self.d.active.is_some()
+            || self.engine.is_some()
+            || self.toast.is_some()
+            || self.care.running()
+        {
             500
         } else if self.show_stats() {
             2000
@@ -901,6 +913,7 @@ impl App {
                 }
             }
 
+            Msg::Care(a) => return self.care_update(a),
             Msg::Desk(a) => return self.desk(a),
             Msg::Maximized(v) => self.maximized = v,
             Msg::System(m) => self.dark = m == iced::theme::Mode::Dark,
@@ -943,6 +956,12 @@ impl App {
                         return self.parcel_action(parcel::Action::Close);
                     }
                     return Task::none();
+                }
+                if matches!(self.page, Recover | Clean)
+                    && self.care.confirming()
+                    && matches!(key.as_ref(), Key::Named(Named::Escape))
+                {
+                    return self.care_update(care::Action::Cancel);
                 }
                 if self.albums.dialog.is_some() {
                     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
@@ -1001,6 +1020,9 @@ impl App {
                 } else {
                     self.go(p)
                 }
+                if p == Clean && !self.review && !self.care.running() {
+                    return self.care_update(care::Action::Run(care::Command::Memory(false)));
+                }
                 if p == Search {
                     return iced::widget::operation::focus("query");
                 }
@@ -1042,6 +1064,13 @@ impl App {
                 return win(|id| window::minimize(id, true));
             }
             Msg::Exit => {
+                if self.care.running() {
+                    self.note(
+                        self.ink()
+                            .tr("Cancelando la tarea. Cierra de nuevo al terminar."),
+                    );
+                    return self.care_update(care::Action::Cancel);
+                }
                 if self.parcel.is_some() {
                     return self.parcel_action(parcel::Action::Close);
                 }
