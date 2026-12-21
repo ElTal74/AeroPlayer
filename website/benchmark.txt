@@ -1,3 +1,36 @@
+AERO Player 2.0.0-alpha.11 | 21 December 2026
+Windows 11 Pro x64 | Ryzen 7 5800X3D | 16 logical processors | 32 GB RAM
+GitHub release AERO-Player.exe | 30,487,552 bytes
+SHA-256 7690fdb673a0f0adb8dca0f872479522114786afb5738926bcc3ae365f5c823c
+Source commit 58b5c0ac4a535417a6b7c86e7ac082e05212a112
+
+Home | Onyx | 1220 x 798 | Balanced | tiny-skia
+AERO-Player.exe --review --bench --long
+
+Run | First redraw requested (ms) | Working set (bytes) | Redraw events/s
+1   | 84                          | 48930816            | 1571.3
+2   | 84                          | 45727744            | 1574.5
+3   | 85                          | 45731840            | 1609.1
+
+The site reports medians of 84 ms and 46 MB (decimal). The first redraw
+request precedes the fully rendered frame. Redraw events count calls during
+continuous repainting, not displayed frames or video playback speed. Working
+set was sampled at roughly 6.8 seconds. Performance varies by computer.
+
+Idle screens | one sample per page in a separate process
+AERO-Player.exe --review --long --recover
+AERO-Player.exe --review --long --clean
+
+Screen    | Working set (bytes) at ~5.35 s
+Recovery  | 27275264
+Cleanup   | 28033024
+
+These measurements cover idle review screens without a personal library,
+pending recovery, directory traversal or memory trimming. They do not measure
+an active scan. No files on the test PC were scanned during these measurements.
+
+Historical measurements | Alpha 5
+
 AERO Player 2.0.0-alpha.5 | 18 December 2026
 Windows 11 x64 | Ryzen 7 5800X3D | 16 logical processors | 32 GB RAM
 Local release build | 29,683,712 bytes | SHA-256 ab595a5468edddcc4e6e8d58f42ce7de6632363657ba0c942c14cb0ba3cf7a8e
@@ -12,7 +45,7 @@ Run | First redraw requested (ms) | Working set (bytes) | Redraw events/s
 2   | 94                          | 46452736            | 1172.2
 3   | 109                         | 45772800            | 1099.3
 
-The current site shows the median request time and working set in decimal MB.
+The Alpha 5 site showed the median request time and working set in decimal MB.
 The first request precedes the fully rendered frame. Redraw events count calls
 in a continuous repaint test, not visible frames or video playback speed.
 Working set was sampled at roughly 6.8 seconds. The published Windows binary
